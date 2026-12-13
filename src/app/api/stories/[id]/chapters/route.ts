@@ -17,7 +17,6 @@ export async function POST(req: NextRequest, context: { params: Promise<{ id: st
     const story = await requireOwnedStory(user.id, id);
     const body = await readJson(req);
 
-    // Urutkan ulang daftar bab
     if (body.action === 'reorder') {
       const orderIds = Array.isArray(body.chapterIds) ? body.chapterIds.map(String) : [];
       if (orderIds.length === 0) return jsonError('Daftar urutan bab tidak valid.', 400);
@@ -58,7 +57,7 @@ export async function POST(req: NextRequest, context: { params: Promise<{ id: st
       await client.query('UPDATE stories SET updated_at = now() WHERE id = $1', [story.id]);
     });
 
-    // Ringkas otomatis bab-bab sebelumnya yang sudah berisi naskah namun belum memiliki ringkasan
+    // Auto-ringkas bab sebelumnya di latar belakang bila belum punya ringkasan
     if (prevChapters.length > 0) {
       triggerBackgroundChapterSummaries(user.id, story.id, prevChapters);
     }

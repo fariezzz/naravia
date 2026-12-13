@@ -3,8 +3,7 @@ import path from 'node:path';
 import { execute, query, queryOne } from './db';
 import { HttpError } from './http';
 
-// Simpan unggahan di luar folder `public/` agar Next.js tidak pernah melayani
-// file privat secara statis tanpa melewati otorisasi di route `/uploads/[...path]`.
+// Simpan unggahan di luar public/ agar selalu melewati otorisasi route /uploads
 const UPLOADS_DIR = path.resolve(process.cwd(), 'data', 'uploads');
 const LEGACY_UPLOADS_DIR = path.resolve(process.cwd(), 'public', 'uploads');
 
@@ -22,10 +21,7 @@ function moveFileSafe(src: string, dest: string) {
   }
 }
 
-/**
- * Memindahkan unggahan lama dari `public/uploads` ke `data/uploads` sekali per proses
- * agar deployment lama otomatis beralih tanpa kehilangan avatar.
- */
+// Migrasi satu kali unggahan lama dari public/uploads ke data/uploads
 export function migrateLegacyUploadsOnce(): void {
   if (legacyMigrated) return;
   legacyMigrated = true;
@@ -76,9 +72,7 @@ export function isSafeUploadFilename(filename: string | null | undefined): filen
   return true;
 }
 
-/**
- * Mencari lokasi fisik berkas unggahan (utama di `data/uploads`, fallback baca di `public/uploads`).
- */
+// Cari path fisik unggahan di data/uploads (fallback public/uploads)
 export function resolveUploadFilePath(filename: string): string | null {
   if (!isSafeUploadFilename(filename)) return null;
   ensureUploadsDir();
@@ -96,7 +90,7 @@ export function resolveUploadFilePath(filename: string): string | null {
   return null;
 }
 
-// Mengubah URL /uploads/xxx menjadi nama file aman (tanpa traversal), atau null jika bukan unggahan lokal
+// Ekstrak nama file datar aman dari URL /uploads/xxx, atau null
 export function uploadFilenameFromUrl(avatarUrl: string | null | undefined): string | null {
   if (!avatarUrl || typeof avatarUrl !== 'string') return null;
   const trimmed = avatarUrl.trim();
@@ -120,10 +114,7 @@ async function isUploadReferenced(url: string): Promise<boolean> {
   return Number(row?.cnt || 0) > 0;
 }
 
-/**
- * Menghapus file unggahan milik pengguna jika sudah tidak dipakai entitas mana pun.
- * File milik pengguna lain tidak pernah dihapus.
- */
+// Hapus file unggahan milik pengguna bila tidak lagi direferensikan
 export async function deleteUploadAsset(avatarUrl: string | null | undefined, userId: string): Promise<boolean> {
   const filename = uploadFilenameFromUrl(avatarUrl);
   if (!filename) return false;
@@ -168,7 +159,7 @@ export async function assertUserUploadQuota(userId: string, incomingBytes: numbe
   }
 }
 
-// Pastikan avatar yang dipasang ke entitas adalah milik pengguna sendiri (atau URL https eksternal/kosong)
+// Pastikan avatar milik pengguna sendiri atau URL https/kosong
 export async function assertAvatarOwnership(
   avatarUrl: unknown,
   userId: string,
@@ -187,11 +178,7 @@ export async function assertAvatarOwnership(
   return `/uploads/${filename}`;
 }
 
-/**
- * Mensterilkan JSON character_snapshot saat restore/import agar tidak ada path
- * `/uploads/<milik_orang_lain>` yang bisa disuntikkan ke snapshot untuk mem-bypass
- * otorisasi `/uploads/[...path]` atau mengunci penghapusan file pemilik sah.
- */
+// Sterilkan character_snapshot saat restore agar path /uploads asing tak disuntikkan
 export async function sanitizeSnapshotAvatar(
   rawSnapshot: unknown,
   userId: string
@@ -210,7 +197,7 @@ export async function sanitizeSnapshotAvatar(
     parsed.avatar = await assertAvatarOwnership(parsed.avatar, userId);
   }
 
-  // Pastikan tidak ada properti string lain yang menyelipkan path /uploads/<milik_orang_lain>
+  // Bersihkan properti string lain yang menyelipkan path /uploads asing
   const ownedFiles = new Set(
     (await query<{ filename: string }>('SELECT filename FROM uploads WHERE user_id = $1', [userId])).map(
       (r) => r.filename
@@ -236,10 +223,7 @@ export async function sanitizeSnapshotAvatar(
   return JSON.stringify(stripForeignUploads(parsed));
 }
 
-/**
- * Membersihkan file unggahan yatim. Jika userId diberikan, hanya file milik pengguna itu yang diperiksa.
- * Tanpa userId (khusus admin), seluruh catatan uploads yang sudah tidak direferensikan dipindai.
- */
+// Bersihkan file unggahan yatim (per userId atau semua akun untuk admin)
 export async function cleanupOrphanedUploads(userId?: string): Promise<number> {
   ensureUploadsDir();
   let deletedCount = 0;

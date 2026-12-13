@@ -213,7 +213,7 @@ export async function* streamLLMResponse(
       }
     }
   } finally {
-    // Catat token bahkan saat stream dibatalkan klien (AbortError) bila sudah ada chunk yang terkirim
+    // Tetap catat token saat stream dibatalkan bila ada chunk terkirim
     if (emittedAny) {
       await recordTokenUsage({
         userId: options.userId,
@@ -231,10 +231,7 @@ export async function* streamLLMResponse(
   return { fullText: outcome.fullText || emittedText, modelUsed: outcome.modelUsed };
 }
 
-/**
- * Menghasilkan vektor embedding opsional untuk memori semantik.
- * Mengembalikan null bila model embedding belum dikonfigurasi oleh admin atau kuota habis.
- */
+// Buat vektor embedding opsional (null jika tak dikonfigurasi/kuota habis)
 export async function generateEmbedding(
   text: string,
   options?: { userId?: string }
@@ -267,7 +264,7 @@ export async function generateEmbedding(
     return null;
   }
 
-  // Hanya pakai ulang llm_api_key utama bila URL embedding sama origin-nya dengan llm_base_url
+  // Pakai ulang llm_api_key hanya bila origin URL embedding sama
   const canReusePrimaryKey = !configuredEmbeddingUrl || isSameOriginUrl(baseUrl, primaryBaseUrl);
   const apiKey = (
     settings.embedding_api_key ||

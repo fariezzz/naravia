@@ -7,7 +7,7 @@ import { ThemeProvider } from '@/lib/ThemeContext';
 import { AuthProvider } from '@/lib/AuthContext';
 import { getSessionUserByToken, SESSION_COOKIE } from '@/lib/auth';
 
-// Font di-host sendiri agar tidak ada permintaan ke Google Fonts saat build maupun saat halaman dibuka
+// Self-host font agar bebas request eksternal ke Google Fonts
 const sans = localFont({
   src: './fonts/PlusJakartaSans-Variable.woff2',
   weight: '300 800',
@@ -47,7 +47,7 @@ export const viewport: Viewport = {
 };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
-  // Sesi dibaca di server agar navbar dan beranda tidak berkedip saat memuat identitas akun
+  // Baca sesi di server agar navbar dan beranda tidak berkedip
   const cookieStore = await cookies();
   const session = await getSessionUserByToken(cookieStore.get(SESSION_COOKIE)?.value).catch(() => null);
   const initialUser = session

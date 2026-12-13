@@ -17,10 +17,7 @@ export const dynamic = 'force-dynamic';
 
 type Ctx = { params: Promise<{ id: string }> };
 
-/**
- * Inspektor Konteks & Estimasi Token untuk ruang percakapan.
- * Menampilkan perkiraan token prompt, lore aktif, memori yang masuk, dan sisa kuota harian.
- */
+// Inspektor konteks: estimasi token, lore aktif, memori, dan sisa kuota
 export async function GET(req: NextRequest, context: Ctx) {
   try {
     const user = await requireUser(req);

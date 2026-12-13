@@ -14,7 +14,7 @@ export function jsonError(message: string, status = 400) {
   return NextResponse.json({ error: message }, { status });
 }
 
-// Sembunyikan alamat server internal (URL, kunci di query string, token Bearer/API key, IP) dari pesan error publik
+// Redaksi URL, kunci API, token, dan IP internal dari pesan error publik
 export function redactInternalDetails(message: string): string {
   return message
     .replace(/https?:\/\/[^\s)'"]+/gi, '[server]')
@@ -43,8 +43,7 @@ export function getClientIp(req: NextRequest): string {
     return 'direct';
   }
 
-  // Utamakan header proxy tepercaya (Cloudflare / reverse proxy lokal) alih-alih elemen
-  // paling kiri X-Forwarded-For yang mudah dipalsukan langsung oleh klien.
+  // Utamakan header proxy tepercaya, bukan X-Forwarded-For paling kiri
   if (mode === 'cloudflare') {
     const cfIp = req.headers.get('cf-connecting-ip')?.trim();
     if (cfIp) return cfIp;

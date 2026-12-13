@@ -19,8 +19,6 @@ import { HttpError } from './http';
 import { newId } from './ids';
 import { SECRET_SETTING_KEYS, SYSTEM_SETTING_KEYS, USER_SETTING_DEFAULTS } from './settingsKeys';
 
-// ===================== Setelan =====================
-
 let _systemSettingsCache: { data: Record<string, string>; at: number } | null = null;
 const SYSTEM_CACHE_MS = 15_000;
 
@@ -73,13 +71,11 @@ export async function updateUserSettings(userId: string, updates: Record<string,
   }
 }
 
-// Gabungan setelan global + pribadi. Hanya untuk dipakai di server; jangan dikirim utuh ke klien.
+// Gabungan setelan global + pribadi (khusus server, jangan kirim ke klien)
 export async function getSettingsMap(userId: string): Promise<Record<string, string>> {
   const [system, user] = await Promise.all([getSystemSettings(), getUserSettings(userId)]);
   return { ...system, ...user };
 }
-
-// ===================== Kuota Token =====================
 
 const MAX_CONCURRENT_LLM_PER_USER = 4;
 
@@ -141,7 +137,7 @@ export async function recordTokenUsage(params: {
   );
 }
 
-// Awal hari ini menurut zona waktu aplikasi (bukan UTC), agar kuota reset tengah malam waktu lokal
+// Awal hari ini sesuai zona waktu aplikasi (reset tengah malam lokal)
 const TODAY_START_SQL = `(date_trunc('day', now() AT TIME ZONE $2) AT TIME ZONE $2)`;
 
 export async function getTodayTokenUsage(userId: string): Promise<{ used: number; calls: number }> {
@@ -182,10 +178,7 @@ export async function assertTokenBudget(userId: string): Promise<void> {
   }
 }
 
-/**
- * Mengunci slot kuota & konkurensi LLM per pengguna secara atomik sebelum request dikirim
- * ke provider AI, mencegah race condition (TOCTOU) dari banyak request paralel.
- */
+// Kunci slot kuota & konkurensi LLM secara atomik (cegah race TOCTOU)
 export async function acquireTokenBudgetSlot(
   userId: string,
   reserveTokens: number
@@ -253,8 +246,6 @@ export async function acquireTokenBudgetSlot(
   };
 }
 
-// ===================== Persona =====================
-
 export async function getAllPersonas(userId: string, client?: PoolClient): Promise<UserPersonaRow[]> {
   return query<UserPersonaRow>(
     'SELECT * FROM user_personas WHERE user_id = $1 ORDER BY is_default DESC, updated_at DESC',
@@ -268,7 +259,7 @@ export async function getDefaultPersona(userId: string): Promise<UserPersonaRow 
   return list.find((p) => Boolean(p.is_default)) || list[0] || null;
 }
 
-// Mengembalikan persona milik pengguna; ID milik orang lain diperlakukan sebagai tidak ada
+// Ambil persona milik pengguna (ID asing dianggap tidak ada)
 export async function getPersonaById(userId: string, id?: string | null): Promise<UserPersonaRow | null> {
   if (!id) return getDefaultPersona(userId);
   const found = await queryOne<UserPersonaRow>(
@@ -294,8 +285,7 @@ export async function resolveChatPersona(userId: string, chat: ChatRow): Promise
   }
 }
 
-// ===================== Kepemilikan Data =====================
-// Setiap pengambilan berdasarkan ID wajib menyertakan user_id agar data pengguna lain tidak bisa diakses.
+// Seluruh query kepemilikan wajib memfilter user_id untuk mencegah IDOR
 
 export async function getOwnedCharacter(userId: string, id: string, client?: PoolClient) {
   return queryOne<CharacterRow>('SELECT * FROM characters WHERE id = $1 AND user_id = $2', [id, userId], client);
@@ -313,19 +303,13 @@ export async function requireOwnedChat(userId: string, id: string, client?: Pool
   return row;
 }
 
-// ===================== Karakter Publik =====================
-
 export type VisibleCharacter = CharacterRow & {
   creator_name: string;
   world_name: string | null;
   is_owner: boolean;
 };
 
-/**
- * Mengambil karakter yang boleh dilihat pemanggil: miliknya sendiri, atau milik
- * siapa pun yang visibilitasnya 'public'. userId null berarti tamu tanpa akun.
- * Karakter privat milik orang lain tetap diperlakukan sebagai tidak ada (404).
- */
+// Ambil karakter milik sendiri atau publik (privat orang lain -> 404)
 export async function getVisibleCharacter(
   userId: string | null,
   id: string,
@@ -354,11 +338,7 @@ export async function requireVisibleCharacter(
   return row;
 }
 
-/**
- * Definisi karakter yang dipakai sebuah percakapan. Snapshot dibuat saat percakapan
- * dimulai, jadi suntingan pemilik setelahnya tidak mengubah percakapan yang sudah
- * berjalan, dan percakapan tetap bisa dibaca walau karakter aslinya sudah dihapus.
- */
+// Ambil definisi karakter dari snapshot chat agar tetap utuh walau diubah/dihapus
 export async function resolveChatCharacter(
   chat: ChatRow,
   client?: PoolClient
@@ -381,11 +361,7 @@ export async function resolveChatCharacter(
   throw new HttpError(410, 'Karakter percakapan ini sudah dihapus, jadi pesan baru tidak bisa dikirim.');
 }
 
-/**
- * Dipakai jalur yang MENGHASILKAN pesan baru (kirim, regenerate, swipe).
- * Berbeda dengan resolveChatCharacter yang hanya membaca: begitu karakternya
- * dihapus, percakapan menjadi arsip baca-saja dan permintaan ditolak 410.
- */
+// Khusus jalur tulis pesan: tolak (410) bila karakter asli sudah dihapus
 export async function requireLiveChatCharacter(chat: ChatRow, client?: PoolClient): Promise<CharacterRow> {
   const { character, isDeleted } = await resolveChatCharacter(chat, client);
   if (isDeleted) {
@@ -479,8 +455,6 @@ export async function resolveOwnedWorldId(userId: string, worldId: unknown): Pro
   return world.id;
 }
 
-// ===================== Audit Log =====================
-
 export async function logAudit(params: {
   userId?: string | null;
   actorEmail?: string;
@@ -493,8 +467,6 @@ export async function logAudit(params: {
     [params.userId || null, params.actorEmail || '', params.action, (params.detail || '').slice(0, 500), params.ip || '']
   ).catch((err) => console.error('[audit] gagal mencatat', err));
 }
-
-// ===================== Unggahan =====================
 
 export async function registerUpload(filename: string, userId: string, sizeBytes: number) {
   await execute(

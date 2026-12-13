@@ -33,7 +33,7 @@ async function generateCharacterText(
   const res = await generateLLMResponse(ctx.llmMessages, callOpts);
   let cleaned = cleanCharacterOutput(res.text, character.name);
   if (!cleaned) {
-    // Satu kali percobaan ulang jika output hanya berisi tag teknis yang tersaring habis
+    // Coba ulang sekali bila output tersaring habis menjadi kosong
     const retry = await generateLLMResponse(ctx.llmMessages, {
       ...callOpts,
       temperature: Math.min(1.0, ctx.temperature + 0.05),
@@ -52,7 +52,7 @@ export async function POST(req: NextRequest) {
     const body = await readJson(req);
     const action = String(body.action || 'send');
 
-    // 1. Pilih alternatif swipe yang sudah ada (tanpa memanggil LLM)
+    // Pilih alternatif swipe tanpa memanggil LLM
     if (action === 'swipe_select') {
       const msg = await requireOwnedMessage(user.id, String(body.messageId || ''));
       const alternatives = parseJsonSafe<string[]>(msg.alternatives, [msg.content]);
@@ -66,15 +66,14 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ message: formatMessageRow(updated!) });
     }
 
-    // 2. Buat alternatif swipe baru / regenerate (jalur non-streaming)
+    // Buat alternatif swipe baru (non-streaming)
     if (action === 'swipe_generate' || action === 'regenerate') {
       enforceLlmRateLimit(user.id);
       const msg = await requireOwnedMessage(user.id, String(body.messageId || ''));
       if (msg.role !== 'character') return jsonError('Pesan karakter tidak ditemukan.', 404);
 
       const chat = await requireOwnedChat(user.id, msg.chat_id);
-      // Memakai definisi karakter yang dibekukan saat percakapan dibuat;
-      // karakter yang sudah dihapus menolak pembuatan pesan baru (410)
+      // Pakai snapshot karakter; tolak (410) bila karakter sudah dihapus
       const character = await requireLiveChatCharacter(chat);
       const allMsgs = await query<MessageRow>(
         'SELECT * FROM messages WHERE chat_id = $1 ORDER BY created_at ASC',
@@ -112,7 +111,6 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ message: formatMessageRow(updated!), matchedLore: safeLore });
     }
 
-    // 3. Edit isi pesan
     if (action === 'edit') {
       const content = String(body.content || '').trim();
       if (!content) return jsonError('Isi pesan tidak boleh kosong.', 400);
@@ -130,27 +128,22 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ message: formatMessageRow(updated!) });
     }
 
-    // 4. Hapus satu pesan
     if (action === 'delete') {
       const msg = await requireOwnedMessage(user.id, String(body.messageId || ''));
       await execute('DELETE FROM messages WHERE id = $1', [msg.id]);
       return NextResponse.json({ success: true });
     }
 
-    // 5. Mundur (rewind): hapus pesan terpilih beserta seluruh pesan sesudahnya,
-    //    termasuk memori yang bersumber dari pesan-pesan itu.
+    // Rewind: hapus pesan dari titik terpilih beserta memori turunannya
     if (action === 'rewind') {
       const messageId = String(body.messageId || '').trim();
       if (!messageId) return jsonError('ID pesan wajib diisi.', 400);
 
-      // Satu transaksi agar pesan, memori, dan ringkasan tidak pernah
-      // tertinggal dalam keadaan setengah terhapus
       const result = await withTransaction(async (client) => {
         const msg = await requireOwnedMessage(user.id, messageId, client);
         const chat = await requireOwnedChat(user.id, msg.chat_id, client);
 
-        // Urutan sama dengan yang dipakai saat menampilkan riwayat; id dipakai
-        // sebagai pemecah seri agar titik potongnya selalu sama
+        // Urutkan dengan id sebagai tie-breaker agar titik potong konsisten
         const ordered = await query<{ id: string }>(
           'SELECT id FROM messages WHERE chat_id = $1 ORDER BY created_at ASC, id ASC',
           [chat.id],
@@ -159,13 +152,9 @@ export async function POST(req: NextRequest) {
         const cutIndex = ordered.findIndex((m) => m.id === msg.id);
         if (cutIndex < 0) throw new HttpError(404, 'Pesan tidak ditemukan.');
 
-        // Varian swipe tersimpan di kolom alternatives pada baris pesan itu sendiri,
-        // jadi menghapus barisnya sekaligus menghapus seluruh variannya
         const doomedIds = ordered.slice(cutIndex).map((m) => m.id);
 
-        // Memori manual lewat "Ingat Ini" dan memori otomatis sama-sama menyimpan
-        // source_message_id, jadi keduanya bisa dilacak dari pesan yang dihapus.
-        // Memori yang titik sumbernya masih tersisa tidak disentuh.
+        // Hapus memori yang bersumber dari pesan yang di-rewind
         const removedMemories = await query<{ id: string }>(
           `DELETE FROM memories
            WHERE user_id = $1 AND source_message_id = ANY($2::text[])
@@ -176,13 +165,11 @@ export async function POST(req: NextRequest) {
 
         await execute('DELETE FROM messages WHERE chat_id = $1 AND id = ANY($2::text[])', [chat.id, doomedIds], client);
 
-        // Ringkasan yang titik acuannya ikut terhapus sudah tidak sahih lagi.
-        // Dikosongkan supaya dibuat ulang oleh mekanisme yang sudah ada,
-        // bukan ditambal agar tidak menceritakan kejadian yang sudah dihapus.
+        // Kosongkan ringkasan bila titik acuannya ikut terhapus
         const acuanTerhapus = Boolean(
           chat.summarized_until_msg_id && doomedIds.includes(chat.summarized_until_msg_id)
         );
-        // Ringkasan tanpa titik acuan tidak bisa dilacak cakupannya, jadi tidak dipertahankan
+        // Kosongkan ringkasan lama yang belum menyimpan titik acuan
         const acuanTidakTerlacak = !chat.summarized_until_msg_id && Boolean((chat.summary || '').trim());
         const summaryCleared = acuanTerhapus || acuanTidakTerlacak;
 
@@ -213,7 +200,7 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    // 6. Kirim pesan baru (jalur non-streaming, cadangan bila streaming tidak dipakai)
+    // Kirim pesan baru (fallback non-streaming)
     enforceLlmRateLimit(user.id);
     const chatId = String(body.chatId || '').trim();
     const content = String(body.content || '').trim();
@@ -222,7 +209,7 @@ export async function POST(req: NextRequest) {
     if (content.length > MAX_MESSAGE_LENGTH) return jsonError('Pesan terlalu panjang.', 400);
 
     const chat = await requireOwnedChat(user.id, chatId);
-    // Karakter terhapus memicu 410 agar percakapan lama tetap bisa dibaca tanpa pesan baru
+    // Karakter terhapus memicu 410 (percakapan lama tetap baca-saja)
     const character = await requireLiveChatCharacter(chat);
 
     let userMessageRow: MessageRow | null = null;

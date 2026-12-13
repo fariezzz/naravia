@@ -1,4 +1,4 @@
-// In-memory client cache untuk navigasi instan tanpa delay skeleton (Stale-While-Revalidate)
+// Cache memori klien (SWR) untuk navigasi instan tanpa skeleton
 type CacheEntry<T> = {
   data: T;
   timestamp: number;

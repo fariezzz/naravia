@@ -15,7 +15,7 @@ import {
 
 export const runtime = 'nodejs';
 
-// Setelan pribadi pengguna (parameter percakapan). Setelan provider AI dikelola admin di /api/admin/settings.
+// Setelan pribadi pengguna (provider AI dikelola admin)
 function clampNumber(raw: unknown, min: number, max: number, fallback: string): string {
   const n = Number(raw);
   if (raw === '' || raw === null || raw === undefined || !Number.isFinite(n)) return fallback;
@@ -96,7 +96,7 @@ export async function POST(req: NextRequest) {
     const user = await requireUser(req);
     const body = await readJson(req);
 
-    // Hapus seluruh data milik akun ini saja. Riwayat token tetap disimpan agar kuota harian tidak bisa direset.
+    // Hapus data akun ini (simpan riwayat token agar kuota tidak tereset)
     if (body.action === 'reset_all') {
       enforceRateLimit(`reset-all:${user.id}`, 3, 60 * 60_000);
       await withTransaction(async (client) => {

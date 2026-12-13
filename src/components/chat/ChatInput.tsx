@@ -52,9 +52,9 @@ export default function ChatInput({
           {showTips && (
             <div className="absolute bottom-full left-0 mb-2 w-64 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f1729] p-3 shadow-lg text-[11px] text-slate-600 dark:text-slate-300 space-y-1.5 z-30">
               <p className="font-semibold text-slate-900 dark:text-white">Pintasan & Tips</p>
-              <p><kbd className="px-1 py-0.5 rounded bg-slate-100 dark:bg-slate-800 font-mono text-[10px]">Enter</kbd> kirim · <kbd className="px-1 py-0.5 rounded bg-slate-100 dark:bg-slate-800 font-mono text-[10px]">Shift+Enter</kbd> baris baru</p>
+              <p><kbd className="px-1 py-0.5 rounded bg-slate-100 dark:bg-slate-800 font-mono text-[10px]">Enter</kbd> kirim | <kbd className="px-1 py-0.5 rounded bg-slate-100 dark:bg-slate-800 font-mono text-[10px]">Shift+Enter</kbd> baris baru</p>
               <p>Kirim saat kosong untuk melanjutkan narasi karakter.</p>
-              <p><kbd className="px-1 py-0.5 rounded bg-slate-100 dark:bg-slate-800 font-mono text-[10px]">Alt+←/→</kbd> swipe balasan terakhir · <kbd className="px-1 py-0.5 rounded bg-slate-100 dark:bg-slate-800 font-mono text-[10px]">Esc</kbd> batal/stop</p>
+              <p><kbd className="px-1 py-0.5 rounded bg-slate-100 dark:bg-slate-800 font-mono text-[10px]">Alt+←/→</kbd> swipe balasan terakhir | <kbd className="px-1 py-0.5 rounded bg-slate-100 dark:bg-slate-800 font-mono text-[10px]">Esc</kbd> batal/stop</p>
             </div>
           )}
         </div>

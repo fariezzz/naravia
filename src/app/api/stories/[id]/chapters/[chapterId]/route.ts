@@ -35,7 +35,6 @@ export async function PUT(
 
     const body = await readJson(req);
 
-    // Pilih alternatif variasi generasi AI (swipe 1/N)
     if (body.action === 'select_variant') {
       const rev = await queryOne<StoryRevisionRow>(
         'SELECT * FROM story_revisions WHERE chapter_id = $1 ORDER BY created_at DESC LIMIT 1',
@@ -65,7 +64,6 @@ export async function PUT(
       });
     }
 
-    // Urungkan (Undo) blok generasi terakhir ke base_content
     if (body.action === 'undo_revision') {
       const rev = await queryOne<StoryRevisionRow>(
         'SELECT * FROM story_revisions WHERE chapter_id = $1 ORDER BY created_at DESC LIMIT 1',
@@ -118,7 +116,7 @@ export async function PUT(
     });
 
     const updated = await queryOne<StoryChapterRow>('SELECT * FROM story_chapters WHERE id = $1', [chapter.id]);
-    // Jika bab baru saja ditandai selesai dan belum memiliki ringkasan, ringkas otomatis di latar belakang
+    // Auto-ringkas di latar belakang saat bab ditandai selesai
     if (updated && status === 'done' && chapter.status !== 'done' && !updated.summary?.trim()) {
       triggerBackgroundChapterSummaries(user.id, story.id, [updated]);
     }
@@ -148,7 +146,6 @@ export async function DELETE(
     const removed = await execute('DELETE FROM story_chapters WHERE id = $1 AND story_id = $2', [chapterId, story.id]);
     if (removed === 0) return jsonError('Bab tidak ditemukan.', 404);
 
-    // Urutkan ulang nomor bab secara rapi
     const remaining = await query<StoryChapterRow>(
       'SELECT * FROM story_chapters WHERE story_id = $1 ORDER BY chapter_number ASC, created_at ASC',
       [story.id]

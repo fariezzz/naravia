@@ -15,11 +15,7 @@ type Ctx = { params: Promise<{ id: string }> };
 
 const MAX_CHARACTERS_PER_USER = 300;
 
-/**
- * Menyalin (Remix) karakter publik yang mengizinkan remix ke koleksi pribadi pengguna.
- * Catatan riset pribadi pembuat tidak ikut disalin, dan avatar lokal diduplikasi
- * menjadi milik pengguna baru agar mandiri.
- */
+// Remix karakter publik ke koleksi pribadi (tanpa catatan riset, salin avatar)
 export async function POST(req: NextRequest, context: Ctx) {
   try {
     const user = await requireUser(req);

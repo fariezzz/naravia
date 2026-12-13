@@ -8,7 +8,7 @@ import LandingSections from '@/components/landing/LandingSections';
 
 export const dynamic = 'force-dynamic';
 
-// Beranda punya dua wajah: halaman perkenalan untuk tamu, dashboard karakter untuk yang sudah masuk
+// Beranda menampilkan landing untuk tamu dan dashboard saat sudah masuk
 export default async function HomePage() {
   const cookieStore = await cookies();
   const user = await getSessionUserByToken(cookieStore.get(SESSION_COOKIE)?.value).catch(() => null);

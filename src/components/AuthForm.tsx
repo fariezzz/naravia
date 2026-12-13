@@ -10,7 +10,7 @@ interface AuthFormProps {
   mode: 'login' | 'register';
 }
 
-// Hanya izinkan pengalihan ke path internal agar parameter ?next= tidak bisa dipakai untuk open redirect
+// Batasi ?next= ke path internal untuk mencegah open redirect
 function safeNextPath(raw: string | null): string {
   if (!raw || !raw.startsWith('/') || raw.startsWith('//') || raw.startsWith('/login') || raw.startsWith('/register')) {
     return '/';
@@ -35,7 +35,7 @@ export default function AuthForm({ mode }: AuthFormProps) {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [config, setConfig] = useState<{ registrationOpen: boolean; needsFirstAdmin: boolean } | null>(null);
-  // Dibedakan dari "pendaftaran ditutup": server tidak bisa dihubungi atau databasenya bermasalah
+  // Bedakan gangguan server dari status pendaftaran ditutup
   const [configError, setConfigError] = useState('');
 
   useEffect(() => {
@@ -79,7 +79,7 @@ export default function AuthForm({ mode }: AuthFormProps) {
 
   const registrationClosed = isRegister && config && !config.registrationOpen;
 
-  // Foto dan kalimat pembuka dibedakan antara halaman masuk dan daftar agar tidak terasa seragam
+  // Bedakan visual dan teks antara mode masuk dan daftar
   const panel = isRegister
     ? {
         img: '/landing/auth-perpustakaan.webp',

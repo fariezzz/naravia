@@ -1,6 +1,6 @@
 import type { CharacterRow, LoreEntryRow, MessageRow, WorldRow } from './db';
 
-// Pemformat baris database menjadi objek respons API (tanpa kolom internal seperti user_id)
+// Format baris DB ke respons API tanpa kolom internal
 
 export function parseJsonSafe<T>(val: string | null | undefined, fallback: T): T {
   try {
@@ -41,7 +41,7 @@ export function formatCharacterRow(
       ? parseJsonSafe<Array<{ user: string; char: string }>>(row.example_dialogues, [])
       : [],
     tags: parseJsonSafe<string[]>(row.tags, []),
-    // Catatan riset, tautan world_id, pin/favorit, dan override suhu hanya milik pemilik karakter
+    // Field privat (riset, world_id, pin, suhu) khusus pemilik karakter
     research_notes: isOwner
       ? parseJsonSafe<any>(row.research_notes, {
           mode: 'manual',
@@ -71,11 +71,7 @@ export function formatCharacterRow(
   };
 }
 
-/**
- * Membersihkan snapshot karakter sebelum diekspor ke berkas JSON pengguna:
- * karakter milik orang lain yang tidak mengizinkan remix tidak boleh membocorkan
- * prompt internal maupun catatan riset pribadi kreatornya.
- */
+// Redaksi snapshot karakter orang lain tanpa allow_remix saat ekspor JSON
 export function sanitizeCharacterSnapshotForExport(
   rawSnapshot: string | null | undefined,
   isOwner: boolean

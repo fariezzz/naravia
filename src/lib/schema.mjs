@@ -1,6 +1,4 @@
-// Skema PostgreSQL Naravia (multi-pengguna).
-// Seluruh data milik pengguna terikat ke kolom user_id dan ikut terhapus saat akun dihapus.
-// File .mjs agar bisa dipakai bersama oleh aplikasi Next.js dan skrip migrasi Node biasa.
+// Skema PostgreSQL multi-pengguna (.mjs agar dipakai Next.js & skrip Node)
 export const SCHEMA_SQL = `
 CREATE TABLE IF NOT EXISTS users (
   id TEXT PRIMARY KEY,
@@ -296,10 +294,7 @@ CREATE INDEX IF NOT EXISTS idx_uploads_user ON uploads(user_id);
 CREATE INDEX IF NOT EXISTS idx_audit_created ON audit_logs(created_at DESC);
 `;
 
-// Migrasi untuk database yang tabelnya sudah ada sebelumnya.
-// CREATE TABLE IF NOT EXISTS tidak menambahkan kolom baru pada tabel lama, jadi
-// perubahan kolom harus dinyatakan terpisah. Seluruh pernyataan di sini wajib
-// idempoten karena dijalankan setiap kali aplikasi tersambung ke database.
+// Migrasi kolom idempoten untuk tabel lama (dijalankan tiap inisialisasi DB)
 export const MIGRATIONS_SQL = `
 -- Visibilitas karakter (fitur karakter publik)
 ALTER TABLE characters ADD COLUMN IF NOT EXISTS visibility TEXT NOT NULL DEFAULT 'private';

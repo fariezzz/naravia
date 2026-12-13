@@ -19,7 +19,7 @@ const URL_SETTING_KEYS = [
   'ollama_base_url',
 ] as const;
 
-// Setelan global (provider AI, kunci API, pendaftaran, kuota bawaan). Khusus admin.
+// Setelan global khusus admin
 async function buildResponse() {
   const system = await getSystemSettings();
   const out: Record<string, string> = {};
@@ -56,7 +56,7 @@ export async function PUT(req: NextRequest) {
       if (body[key] === undefined) continue;
       const val = String(body[key]).trim();
       if (SECRET_SETTING_KEYS.has(key)) {
-        // Nilai bermasker atau kosong berarti "tidak diubah", kecuali diminta hapus lewat clear_keys
+        // Nilai bermasker/kosong tidak diubah kecuali masuk clear_keys
         if (val.includes('••••') || (val === '' && !clearKeys.includes(key))) continue;
       }
       updates[key] = val;
@@ -79,14 +79,14 @@ export async function PUT(req: NextRequest) {
       updates.safety_filter_mode = 'standard';
     }
 
-    // Validasi seluruh URL provider terhadap target SSRF (metadata cloud / jaringan internal terlarang)
+    // Validasi URL provider terhadap target SSRF
     for (const urlKey of URL_SETTING_KEYS) {
       if (updates[urlKey]) {
         await assertSafeProviderUrl(updates[urlKey]);
       }
     }
 
-    // Cegah penyimpanan API key baru secara plaintext di produksi bila enkripsi belum aktif
+    // Tolak simpan API key plaintext di produksi tanpa enkripsi
     const savingNonEmptySecret = Object.entries(updates).some(
       ([k, v]) => SECRET_SETTING_KEYS.has(k) && Boolean(v)
     );
@@ -130,7 +130,7 @@ export async function POST(req: NextRequest) {
 
       const providedApiKey =
         body.apiKey && !String(body.apiKey).includes('••••') ? String(body.apiKey).trim() : '';
-      // Jangan pernah kirim kunci API tersimpan ke host/origin yang berbeda dari llm_base_url tersimpan
+      // Jangan kirim API key tersimpan ke origin berbeda dari llm_base_url
       const canReuseStoredKey = !body.baseUrl || isSameOriginUrl(rawBaseUrl, system.llm_base_url);
       const rawKey = providedApiKey || (canReuseStoredKey ? system.llm_api_key || '' : '');
 

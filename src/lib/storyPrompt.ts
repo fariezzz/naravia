@@ -7,23 +7,21 @@ import type {
   StoryTone,
 } from './db';
 import { parseJsonSafe } from './format';
-import { estimateTokens } from './llm/cleaner';
+import { cleanRawOutput, estimateTokens } from './llm/cleaner';
 import type { LLMMessage } from './llm/types';
 import type { ActiveLoreResult } from './lore';
 import {
   getStoryMaxTokens,
+  isDefaultChapterTitle,
   STORY_GENRES,
   STORY_LENGTH_PRESETS,
   STORY_POVS,
   STORY_TONES,
 } from './storyConstants';
 
-export { getStoryMaxTokens, STORY_GENRES, STORY_LENGTH_PRESETS, STORY_POVS, STORY_TONES };
+export { getStoryMaxTokens, isDefaultChapterTitle, STORY_GENRES, STORY_LENGTH_PRESETS, STORY_POVS, STORY_TONES };
 
-/**
- * Membersihkan placeholder gaya roleplay (`{{char}}` / `{{user}}`) dari deskripsi
- * karakter Naravia agar tidak bocor mentah ke dalam prosa novel.
- */
+// Ganti placeholder {{char}}/{{user}} agar tidak bocor ke prosa novel
 export function sanitizeCharacterBioForStory(text: string | null | undefined, charName: string): string {
   if (!text) return '';
   return text
@@ -51,11 +49,7 @@ export interface StoryPromptInput {
   isRetry?: boolean;
 }
 
-/**
- * Fallback ringkasan jika sebuah bab belum memiliki ringkasan AI/manual:
- * untuk bab panjang, gabungkan awal + akhir bab agar AI tetap tahu peristiwa pembuka
- * sekaligus klimaks/kondisi akhir bab tersebut.
- */
+// Fallback ringkasan bab: gabungkan awal + akhir untuk bab panjang
 export function buildChapterFallbackRecap(content: string | null | undefined): string {
   const clean = (content || '').trim().replace(/\s+/g, ' ');
   if (!clean) return '';
@@ -65,10 +59,7 @@ export function buildChapterFallbackRecap(content: string | null | undefined): s
   return `${head} [...] ${tail}`;
 }
 
-/**
- * Mengambil 2–3 paragraf terakhir dari bab sebelumnya agar pembukaan bab baru
- * menyambung mulus dengan adegan akhir bab sebelumnya.
- */
+// Ambil 2-3 paragraf terakhir bab sebelumnya sebagai penyambung transisi
 export function extractChapterEndingTail(content: string | null | undefined, maxChars = 1600): string {
   const full = (content || '').trim();
   if (!full) return '';
@@ -105,7 +96,11 @@ export function buildStorySystemPrompt(input: StoryPromptInput): string {
     `PERAN & ATURAN PENULISAN NOVEL (WAJIB DIIKUTI):
 1. Kamu adalah novelis profesional dan rekan penulis (co-author) yang menulis prosa fiksi sastra dalam Bahasa Indonesia yang alami, hidup, dan memikat.
 2. Kamu BUKAN chatbot dan BUKAN satu tokoh yang sedang mengobrol dengan pengguna. Tugasmu adalah menulis narasi dan dialog seluruh tokoh di dalam novel secara mengalir.
-3. Tulis LANGSUNG isi prosa cerita. DILARANG menulis pembuka atau komentar asisten (seperti "Tentu, ini kelanjutannya:", "Berikut adegannya:", atau catatan penutup), DILARANG menuliskan label pembicara format naskah drama seperti "Nama:", dan DILARANG mengulang kalimat terakhir yang sudah ada di naskah.
+3. ATURAN ANTI-META KETAT — Tulis LANGSUNG isi prosa novel murni sejak kata pertama hingga akhir adegan:
+   - DILARANG menulis pembuka atau basa-basi asisten (seperti "Tentu, ini kelanjutannya:", "Baik, saya akan melanjutkan...", "Berikut adegannya:", "Ini versi lainnya:").
+   - DILARANG menulis judul bab, nomor bab, label adegan, atau heading Markdown (seperti "## Bab 2", "**Bab 1: ...**", "Adegan 2:") karena judul bab sudah tampil terpisah di editor.
+   - DILARANG menulis komentar meta, catatan penulis/editor, penjelasan perubahan, tag penanda seperti "(Bersambung)", "[Akhir Bab]", "[Catatan: ...]", atau pertanyaan penutup kepada pengguna (seperti "Apakah ingin dilanjutkan?", "Bagaimana menurutmu?", "Semoga sesuai!").
+   - DILARANG menuliskan label pembicara format naskah drama seperti "Nama:" dan DILARANG mengulang kalimat terakhir yang sudah ada di naskah.
 4. Gunakan tanda petik ("...") untuk dialog antar tokoh yang menyatu alami dengan paragraf narasi.
 5. Sudut Pandang (POV): ${povInfo.label} — ${povInfo.description}
 6. Gaya Prosa & Atmosfer: ${toneInfo.label} — ${toneInfo.description}
@@ -186,10 +181,7 @@ export function buildStorySystemPrompt(input: StoryPromptInput): string {
   return sections.join('\n\n');
 }
 
-/**
- * Mengambil bagian ekor naskah bab aktif dengan batas karakter agar tetap hemat token
- * sambil menjaga batas paragraf tetap utuh.
- */
+// Potong ekor naskah bab aktif pada batas paragraf agar hemat token
 export function sliceRecentManuscript(content: string, maxChars = 7500): { text: string; truncated: boolean } {
   const full = (content || '').trim();
   if (full.length <= maxChars) return { text: full, truncated: false };
@@ -212,8 +204,7 @@ export function buildStoryContinueMessages(input: StoryPromptInput): {
   const { text: recentManuscript, truncated } = sliceRecentManuscript(input.currentChapter.content || '');
   const beat = (input.beat || '').trim();
 
-  // Saat bab aktif masih kosong atau baru mulai (< 900 karakter), sertakan 2–3 paragraf terakhir
-  // dari bab tepat sebelumnya agar transisi adegan antar bab benar-benar menyambung mulus.
+  // Sertakan akhir bab sebelumnya saat bab aktif masih kosong/awal (< 900 kar.)
   const immediatePrev =
     input.previousChapters.length > 0 ? input.previousChapters[input.previousChapters.length - 1] : null;
   const prevEndingTail =
@@ -256,6 +247,75 @@ export function buildStoryContinueMessages(input: StoryPromptInput): {
       '[CATATAN VARIASI]\nTawarkan sudut pandang penceritaan, detail adegan, atau ritme kalimat yang segar dan berbeda dari kemungkinan sebelumnya, namun tetap setia pada alur dan gaya cerita.'
     );
   }
+
+  userParts.push(
+    '[FORMAT KELUARAN]\nTulis LANGSUNG prosa novel murni tanpa judul bab, tanpa pembuka/penutup asisten, tanpa catatan meta, dan tanpa pertanyaan di akhir.'
+  );
+
+  const messages: LLMMessage[] = [
+    { role: 'system', content: systemPrompt },
+    { role: 'user', content: userParts.join('\n\n') },
+  ];
+
+  const estimatedPromptTokens = estimateTokens(messages.map((m) => m.content).join('\n'));
+  return {
+    messages,
+    systemPrompt,
+    manuscriptTruncated: truncated,
+    includesPreviousEndingTail,
+    estimatedPromptTokens,
+  };
+}
+
+export function buildStoryReviseBlockMessages(
+  input: StoryPromptInput & { previousBlock: string; revisionInstruction: string }
+): {
+  messages: LLMMessage[];
+  systemPrompt: string;
+  manuscriptTruncated: boolean;
+  includesPreviousEndingTail: boolean;
+  estimatedPromptTokens: number;
+} {
+  const systemPrompt = buildStorySystemPrompt(input);
+  const { text: recentManuscript, truncated } = sliceRecentManuscript(input.currentChapter.content || '', 5500);
+  const immediatePrev =
+    input.previousChapters.length > 0 ? input.previousChapters[input.previousChapters.length - 1] : null;
+  const prevEndingTail =
+    recentManuscript.length < 900 && immediatePrev?.content?.trim()
+      ? extractChapterEndingTail(immediatePrev.content, 1600)
+      : '';
+  const includesPreviousEndingTail = Boolean(prevEndingTail);
+
+  const userParts: string[] = [];
+  if (prevEndingTail && immediatePrev) {
+    userParts.push(
+      `[AKHIR BAB SEBELUMNYA — Bab ${immediatePrev.chapter_number}: "${immediatePrev.title}" (JADIKAN PENGHUBUNG TRANSISI)]\n${prevEndingTail}`
+    );
+  }
+
+  if (recentManuscript) {
+    userParts.push(
+      truncated
+        ? `[POTONGAN TERAKHIR NASKAH SEBELUM BLOK YANG DIREVISI — Bab ${input.currentChapter.chapter_number}: "${input.currentChapter.title}"]\n${recentManuscript}`
+        : `[NASKAH SEBELUM BLOK YANG DIREVISI — Bab ${input.currentChapter.chapter_number}: "${input.currentChapter.title}"]\n${recentManuscript}`
+    );
+  } else {
+    userParts.push(
+      `[NASKAH BAB ${input.currentChapter.chapter_number} — "${input.currentChapter.title}" — BLOK PEMBUKA]\nBlok yang direvisi adalah paragraf pembuka bab ini${
+        includesPreviousEndingTail ? ' yang menyambung mulus dari akhir bab sebelumnya' : ''
+      }.`
+    );
+  }
+
+  userParts.push(`[BLOK PROSA AI TERAKHIR YANG PERLU DIREVISI]\n${input.previousBlock.trim().slice(0, 12000)}`);
+  userParts.push(`[INSTRUKSI REVISI DARI PENULIS (WAJIB DIIKUTI)]\n${input.revisionInstruction.trim()}`);
+  userParts.push(
+    `[ATURAN REVISI]
+1. Revisi HANYA isi "BLOK PROSA AI TERAKHIR YANG PERLU DIREVISI" sesuai instruksi penulis di atas.
+2. Jaga agar kalimat pembuka blok hasil revisi menyambung mulus dari akhir naskah sebelumnya tanpa mengulang bagian naskah sebelumnya.
+3. Pertahankan detail alur, fakta, dan konsistensi tokoh pada bagian yang tidak diminta untuk diubah.
+4. Tulis LANGSUNG prosa pengganti yang sudah direvisi dalam bahasa dan gaya novel ini. DILARANG menulis judul bab, pembuka asisten, daftar/penjelasan perubahan yang dilakukan, catatan meta, tanda "(Bersambung)", tanda pembungkus, maupun pertanyaan penutup.`
+  );
 
   const messages: LLMMessage[] = [
     { role: 'system', content: systemPrompt },
@@ -337,7 +397,7 @@ export function buildStoryRewriteMessages(params: {
       content: `Kamu adalah editor sastra dan novelis profesional Bahasa Indonesia.
 Novel: "${params.story.title}" (${params.story.genre}) | Bab: "${params.chapterTitle}"
 POV: ${povInfo.label} | Gaya: ${toneInfo.label}
-ATURAN KETAT: Kembalikan HANYA teks pengganti untuk bagian yang disorot. Jangan sertakan penjelasan, tanda kutip pembungkus, komentar editor, maupun teks sebelum/sesudahnya.`,
+ATURAN KETAT: Kembalikan HANYA teks prosa pengganti untuk bagian yang disorot. DILARANG menyertakan pembuka asisten, penjelasan perubahan, catatan editor, tanda kutip pembungkus, komentar penutup, maupun teks sebelum/sesudahnya.`,
     },
     {
       role: 'user',
@@ -422,11 +482,104 @@ export function buildStorySummaryMessages(chapter: Pick<StoryChapterRow, 'chapte
     {
       role: 'system',
       content:
-        'Ringkas isi bab novel berikut secara padat dalam 3-5 kalimat Bahasa Indonesia untuk memori penulisan bab berikutnya. Catat peristiwa kunci, keputusan tokoh, rahasia yang terungkap, dan kondisi akhir tokoh. Tulis langsung ringkasannya tanpa pembuka.',
+        'Ringkas isi bab novel berikut secara padat dalam 3-5 kalimat Bahasa Indonesia untuk memori penulisan bab berikutnya. Catat peristiwa kunci, keputusan tokoh, rahasia yang terungkap, dan kondisi akhir tokoh. Tulis langsung ringkasannya saja tanpa pembuka asisten, judul, catatan meta, atau kalimat penutup.',
     },
     {
       role: 'user',
       content: `Bab ${chapter.chapter_number}: ${chapter.title}\n\n${(chapter.content || '').slice(0, 14000)}`,
+    },
+  ];
+}
+
+// Bersihkan judul bab AI dari kutip, markdown, awalan Bab/Judul, dan placeholder
+export function cleanGeneratedChapterTitle(raw: string): string {
+  const cleanedRaw = cleanRawOutput(raw || '');
+  if (!cleanedRaw) return '';
+
+  const lines = cleanedRaw
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+
+  let candidate = '';
+  for (const line of lines) {
+    const stripped = line
+      .replace(/^#+\s*/, '')
+      .replace(/^[*_~`]+|[*_~`]+$/g, '')
+      .trim();
+    if (/^(?:judul(?:\s+bab)?|title|chapter\s+title)\s*:?$/i.test(stripped)) continue;
+    candidate = stripped;
+    break;
+  }
+  if (!candidate) return '';
+
+  candidate = candidate
+    .replace(/^(?:judul(?:\s+bab)?|title|chapter\s+title)\s*:\s*/i, '')
+    .replace(/^["'“”‘’«»`*_]+|["'“”‘’«»`*_]+$/g, '')
+    .replace(/^(?:bab|chapter|bagian)\s*\d+\s*[:\-–—.]\s*/i, '')
+    .replace(/^\d+\.\s+/, '')
+    .replace(/^["'“”‘’«»`*_]+|["'“”‘’«»`*_]+$/g, '')
+    .replace(/\.+$/, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 110)
+    .trim();
+
+  if (candidate.length < 2 || isDefaultChapterTitle(candidate)) return '';
+  return candidate;
+}
+
+export function buildStoryChapterTitleMessages(params: {
+  story: Pick<StoryRow, 'title' | 'genre' | 'tone'>;
+  chapter: Pick<StoryChapterRow, 'chapter_number' | 'title' | 'outline_notes' | 'content'>;
+  existingTitles?: string[];
+  avoidCurrentTitle?: boolean;
+}): LLMMessage[] {
+  const toneInfo = STORY_TONES.find((t) => t.value === params.story.tone) || STORY_TONES[0];
+  const fullContent = (params.chapter.content || '').trim();
+  const excerpt =
+    fullContent.length <= 4200
+      ? fullContent
+      : `${fullContent.slice(0, 2100).trimEnd()}\n\n[...]\n\n${fullContent.slice(-2100).trimStart()}`;
+
+  const siblingTitles = (params.existingTitles || [])
+    .map((t) => t.trim())
+    .filter((t) => t && !isDefaultChapterTitle(t))
+    .slice(0, 20);
+
+  const userLines: string[] = [
+    `Judul Novel: ${params.story.title}`,
+    `Genre: ${params.story.genre || 'Bebas'} | Gaya: ${toneInfo.label}`,
+    `Nomor Bab: Bab ${params.chapter.chapter_number}`,
+  ];
+  if (params.chapter.outline_notes?.trim()) {
+    userLines.push(`Kerangka / Rencana Bab: ${params.chapter.outline_notes.trim().slice(0, 600)}`);
+  }
+  if (siblingTitles.length > 0) {
+    userLines.push(`Judul Bab Lain di Novel Ini (jangan duplikasi): ${siblingTitles.join(' | ')}`);
+  }
+  if (params.avoidCurrentTitle && params.chapter.title?.trim() && !isDefaultChapterTitle(params.chapter.title)) {
+    userLines.push(
+      `Judul Saat Ini: "${params.chapter.title.trim()}" — buat alternatif judul baru yang berbeda dan lebih kuat.`
+    );
+  }
+  if (excerpt) {
+    userLines.push(`Isi Naskah Bab:\n${excerpt}`);
+  }
+
+  return [
+    {
+      role: 'system',
+      content: `Kamu adalah editor sastra Bahasa Indonesia yang ahli membuat judul bab novel yang memikat, spesifik, dan atmosferik.
+ATURAN KETAT:
+1. Buat HANYA SATU judul bab singkat dalam Bahasa Indonesia (2 sampai 6 kata) yang mencerminkan inti peristiwa, konflik, atau suasana bab.
+2. JANGAN sertakan awalan nomor atau label seperti "Bab 1:", "Chapter 2 -", atau "Judul:".
+3. JANGAN gunakan tanda kutip, markdown, tanda titik di akhir, penjelasan, atau alternatif pilihan.
+4. Kembalikan HANYA teks judul babnya saja.`,
+    },
+    {
+      role: 'user',
+      content: userLines.join('\n\n'),
     },
   ];
 }
@@ -450,12 +603,13 @@ export function buildChatToStoryMessages(params: {
 ATURAN:
 1. Ubah dialog dan aksi dari transkrip menjadi prosa novel yang mulus, hidup, dan menyatu (BUKAN format log chat).
 2. Gunakan sudut pandang ${povInfo.label} dan gaya ${toneInfo.label}.
-3. Kembalikan HANYA JSON valid dengan struktur:
+3. Isi "chapter_content" harus murni prosa novel tanpa judul bab di dalamnya, tanpa pembuka/penutup asisten, dan tanpa komentar meta.
+4. Kembalikan HANYA JSON valid dengan struktur:
 {
   "title": "Judul novel yang cocok dan memikat",
   "synopsis": "Sinopsis 2-3 kalimat berdasarkan adegan",
   "genre": "Fantasi | Misteri | Romansa | Fiksi Ilmiah | Slice of Life | Drama | Petualangan | Horor & Gelap | Sejarah | Bebas",
-  "chapter_title": "Judul Bab 1",
+  "chapter_title": "Judul Bab 1 tanpa awalan 'Bab 1:'",
   "chapter_content": "Prosa novel lengkap Bab 1 (minimal 350 kata, pisahkan paragraf dengan \\n\\n)"
 }`,
     },
@@ -471,8 +625,6 @@ ${params.transcript.slice(0, 10000)}`,
     },
   ];
 }
-
-// ===================== Ekspor Naskah Novel =====================
 
 export function buildStoryMarkdown(
   story: Pick<StoryRow, 'title' | 'synopsis' | 'genre'>,

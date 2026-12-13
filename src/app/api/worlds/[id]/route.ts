@@ -52,7 +52,7 @@ export async function DELETE(req: NextRequest, context: Ctx) {
     const user = await requireUser(req);
     const { id } = await context.params;
     await requireOwnedWorld(user.id, id);
-    // characters.world_id otomatis menjadi NULL lewat ON DELETE SET NULL; lore ikut terhapus (CASCADE)
+    // world_id karakter jadi NULL (SET NULL); lore ikut terhapus (CASCADE)
     await execute('DELETE FROM worlds WHERE id = $1 AND user_id = $2', [id, user.id]);
     return NextResponse.json({ success: true });
   } catch (err) {

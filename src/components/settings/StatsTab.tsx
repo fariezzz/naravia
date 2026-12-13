@@ -45,7 +45,7 @@ export default function StatsTab({ stats }: StatsTabProps) {
             {stats.summary.total_tokens.toLocaleString('id-ID')}
           </p>
           <p className="text-[11px] text-slate-400 mt-0.5">
-            Masuk: {stats.summary.total_in.toLocaleString('id-ID')} · Keluar:{' '}
+            Masuk: {stats.summary.total_in.toLocaleString('id-ID')} | Keluar:{' '}
             {stats.summary.total_out.toLocaleString('id-ID')}
           </p>
         </div>

@@ -87,9 +87,9 @@ export default function MessageBubble({
   const isChar = msg.role === 'character';
   const altCount = msg.alternatives?.length || 1;
   const currentAltIdx = msg.active_alt_index || 0;
-  // Tampilkan swipe/ulang secara permanen hanya di balasan karakter terakhir atau jika punya >1 varian
+  // Tampilkan kontrol swipe permanen pada balasan terakhir atau >1 varian
   const showSwipeBar = isChar && (isLastCharacterMessage || altCount > 1);
-  // Untuk pesan lama tanpa menu terbuka, sembunyikan bar aksi di desktop sampai di-hover/focus agar alur cerita bersih
+  // Sembunyikan bar aksi pesan lama di desktop sampai di-hover/focus
   const alwaysShowBar = showSwipeBar || isMenuOpen || copied || isSpeaking;
 
   return (
@@ -261,7 +261,7 @@ export default function MessageBubble({
             <Bookmark className={`w-3 h-3 ${msg.is_pinned_memory ? 'fill-current' : ''}`} />
           </button>
 
-          {/* Menu aksi terpadu untuk aksi lanjutan/jarang dipakai di desktop & semua aksi di mobile */}
+          {/* Menu aksi terpadu (aksi lanjutan desktop & semua aksi mobile) */}
           <div ref={isMenuOpen ? actionMenuRef : undefined} className="relative">
             <button
               type="button"

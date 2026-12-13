@@ -1,10 +1,4 @@
-/**
- * Pembersih dan penyaring sumber hasil riset karakter.
- *
- * Sumber disimpan sebagai string berformat "Judul: URL" agar tetap kompatibel
- * dengan karakter yang sudah tersimpan sebelumnya. Modul ini dipakai di semua
- * jalur riset supaya aturannya konsisten.
- */
+// Pembersih & penyaring sumber riset berformat "Judul: URL"
 
 export interface SumberRiset {
   judul: string;
@@ -50,8 +44,7 @@ const PARAM_PELACAK = new Set([
 
 const PREFIKS_PARAM_PELACAK = ['utm_', 'pk_', 'piwik_', 'hsa_', 'at_', 'mtm_'];
 
-// Situs berita bisnis dan keuangan: sering lolos karena nama waralaba cocok,
-// padahal isinya soal perusahaan penerbit, bukan karakternya
+// Domain berita bisnis yang sering salah cocok oleh nama waralaba
 const DOMAIN_BISNIS = [
   'finance.yahoo.com',
   'bloomberg.com',
@@ -106,7 +99,7 @@ const KATA_BISNIS = [
 // Host yang dikenal sebagai wiki, dipakai untuk mencocokkan slug halaman karakter
 const HOST_WIKI = ['wikipedia.org', 'fandom.com', 'wikia.org', 'gamepedia.com', 'miraheze.org', 'namu.wiki'];
 
-/** Nama situs yang mudah dibaca, diturunkan dari host tautan. */
+// Nama situs singkat dari host tautan
 export function namaSitusDariUrl(url: string): string {
   try {
     const host = new URL(url).hostname.toLowerCase().replace(/^www\./, '');
@@ -125,10 +118,7 @@ export function namaSitusDariUrl(url: string): string {
   }
 }
 
-/**
- * Menormalkan tautan untuk perbandingan: host huruf kecil, garis miring akhir
- * dirapikan, dan parameter pelacak dibuang. Tujuan tautan tidak diubah.
- */
+// Normalkan URL untuk deduplikasi (buang parameter pelacak & trailing slash)
 export function normalkanUrl(url: string): string {
   const mentah = (url || '').trim();
   if (!mentah) return '';
@@ -156,12 +146,12 @@ export function normalkanUrl(url: string): string {
   }
 }
 
-/** Membentuk kembali string penyimpanan "Judul: URL". */
+// Format kembali ke string "Judul: URL"
 export function keStringSumber(s: SumberRiset): string {
   return s.url ? `${s.judul}: ${s.url}` : s.judul;
 }
 
-/** Membaca string penyimpanan menjadi objek sumber. Tautan boleh tidak ada. */
+// Parse string "Judul: URL" menjadi objek sumber
 export function bacaStringSumber(entri: string): SumberRiset | null {
   const teks = (entri || '').trim();
   if (!teks) return null;
@@ -179,7 +169,7 @@ export function bacaStringSumber(entri: string): SumberRiset | null {
     return { judul: namaSitusDariUrl(url), url, namaSitus: namaSitusDariUrl(url) };
   }
 
-  // Entri tanpa tautan, misalnya "Pengetahuan Model" atau "Teks Referensi Manual Pengguna"
+  // Entri non-URL (mis. "Pengetahuan Model")
   return { judul: teks, url: '', namaSitus: '' };
 }
 
@@ -201,7 +191,7 @@ function urlWiki(url: string): boolean {
   }
 }
 
-/** Halaman wiki yang slug-nya cocok dengan nama karakter. */
+// Cek apakah slug halaman wiki cocok dengan nama karakter
 function slugWikiCocok(url: string, nama: string): boolean {
   if (!nama || !urlWiki(url)) return false;
   try {
@@ -229,7 +219,7 @@ function beritaBisnis(judul: string, ringkasan: string, url: string): boolean {
   return domainCocok || kataCocok;
 }
 
-/** Skor relevansi, makin tinggi makin diutamakan saat diurutkan. */
+// Hitung skor relevansi untuk pengurutan sumber
 function skorRelevansi(s: SumberRiset, ringkasan: string, nama: string): number {
   let skor = 0;
   if (slugWikiCocok(s.url, nama)) skor += 100;
@@ -239,14 +229,7 @@ function skorRelevansi(s: SumberRiset, ringkasan: string, nama: string): number 
   return skor;
 }
 
-/**
- * Membersihkan dan menyaring hasil pencarian menjadi daftar sumber yang layak
- * ditampilkan. Sumber yang dibuang dikembalikan terpisah untuk dicatat di log
- * server, tidak untuk ditampilkan ke pengguna.
- *
- * Sebuah hasil lolos bila judul atau ringkasannya menyebut nama karakter, atau
- * bila tautannya halaman wiki yang slug-nya cocok dengan nama karakter.
- */
+// Saring hasil pencarian relevan untuk ditampilkan (sisanya ke log server)
 export function saringHasilPencarian(
   hasil: HasilPencarian[],
   namaKarakter: string
@@ -282,8 +265,7 @@ export function saringHasilPencarian(
       continue;
     }
 
-    // Berita bisnis dibuang kecuali memang membahas karakternya,
-    // yaitu namanya disebut di judul atau halamannya wiki karakter itu
+    // Buang berita bisnis kecuali menyebut karakter di judul/wiki
     if (beritaBisnis(judul, ringkasan, url) && !cocokSlug && !sebutNama(judul, nama)) {
       dibuang.push({ url, judul, alasan: 'berita bisnis atau keuangan, bukan tentang karakter' });
       continue;
@@ -304,11 +286,7 @@ export function saringHasilPencarian(
   return { sumber, dibuang };
 }
 
-/**
- * Membersihkan daftar sumber yang sudah berbentuk string "Judul: URL".
- * Dipakai untuk daftar dari model dan untuk draf yang sudah ada, supaya
- * duplikat dan parameter pelacak tidak ikut tersimpan.
- */
+// Deduplikasi & bersihkan daftar string sumber "Judul: URL"
 export function bersihkanDaftarSumber(daftar: unknown, namaKarakter = ''): string[] {
   if (!Array.isArray(daftar)) return [];
   const nama = (namaKarakter || '').trim();
@@ -319,8 +297,7 @@ export function bersihkanDaftarSumber(daftar: unknown, namaKarakter = ''): strin
     const s = bacaStringSumber(String(entri || ''));
     if (!s) continue;
 
-    // Entri tanpa tautan (misalnya "Pengetahuan Model") dibiarkan apa adanya,
-    // karena memang bukan tautan yang bisa dinormalkan
+    // Biarkan entri non-URL apa adanya
     if (!s.url) {
       const kunci = `teks:${s.judul.toLowerCase()}`;
       if (terlihat.has(kunci)) continue;
@@ -342,7 +319,7 @@ export function bersihkanDaftarSumber(daftar: unknown, namaKarakter = ''): strin
   return hasil.slice(0, MAKS_SUMBER);
 }
 
-/** Mengubah daftar string penyimpanan menjadi objek untuk ditampilkan. */
+// Ubah daftar string sumber menjadi objek tampilan
 export function bacaDaftarSumber(daftar: unknown): SumberRiset[] {
   if (!Array.isArray(daftar)) return [];
   return daftar

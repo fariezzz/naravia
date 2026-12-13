@@ -2,10 +2,10 @@ import { NextRequest, NextResponse } from 'next/server';
 import { requireUser } from '@/lib/auth';
 import { queryOne, UserPersonaRow } from '@/lib/db';
 import { handleApiError, jsonError, readJson } from '@/lib/http';
-import { generateLLMResponse } from '@/lib/llm';
+import { cleanStoryOutput, generateLLMResponse } from '@/lib/llm';
 import { enforceLlmRateLimit, enforceRateLimit } from '@/lib/rateLimit';
 import { buildPersonaCastBio, extractJsonObject, sanitizeGenre, sanitizeTags } from '@/lib/storyHelpers';
-import { buildStoryBrainstormMessages } from '@/lib/storyPrompt';
+import { buildStoryBrainstormMessages, cleanGeneratedChapterTitle } from '@/lib/storyPrompt';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -84,10 +84,12 @@ export async function POST(req: NextRequest) {
 
     const chapters = Array.isArray(parsed.chapters) && parsed.chapters.length > 0
       ? parsed.chapters.slice(0, 6).map((ch, idx) => ({
-          title: String(ch?.title || `Bab ${idx + 1}`).trim().slice(0, 140),
+          title:
+            cleanGeneratedChapterTitle(String(ch?.title || '')) ||
+            String(ch?.title || `Bab ${idx + 1}`).trim().slice(0, 140),
           outline_notes: String(ch?.outline_notes || '').trim().slice(0, 1000),
         }))
-      : [{ title: 'Bab 1: Permulaan', outline_notes: '' }];
+      : [{ title: 'Permulaan', outline_notes: '' }];
 
     return NextResponse.json({
       concept: {
@@ -97,7 +99,7 @@ export async function POST(req: NextRequest) {
         tags: sanitizeTags(parsed.tags),
         authors_note: String(parsed.authors_note || '').trim().slice(0, 1000),
         chapters,
-        opening_paragraph: String(parsed.opening_paragraph || '').trim().slice(0, 4000),
+        opening_paragraph: cleanStoryOutput(String(parsed.opening_paragraph || '')).slice(0, 4000),
       },
     });
   } catch (err) {

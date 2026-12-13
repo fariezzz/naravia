@@ -19,6 +19,7 @@ import {
   Maximize2,
   Minimize2,
   MoreHorizontal,
+  PenLine,
   Printer,
   RefreshCw,
   RotateCcw,
@@ -37,6 +38,7 @@ import {
   DEFAULT_READER_PREFS,
   getPaperSurfaceClasses,
   getProseFontClasses,
+  joinBaseAndProse,
   ReaderPrefs,
   StoryCastItem,
   StoryChapterItem,
@@ -45,6 +47,7 @@ import {
   StoryRevisionItem,
 } from '@/components/stories/types';
 import { useAuth } from '@/lib/AuthContext';
+import { isDefaultChapterTitle } from '@/lib/storyConstants';
 
 const PREFS_STORAGE_KEY = 'naravia_story_reader_prefs';
 
@@ -69,15 +72,21 @@ function StoryStudioContent() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
-  // Editor state untuk bab aktif
   const [chapterTitle, setChapterTitle] = useState('');
   const [chapterContent, setChapterContent] = useState('');
   const [saveState, setSaveState] = useState<'idle' | 'dirty' | 'saving' | 'saved'>('idle');
   const dirtyRef = useRef(false);
+  const chapterTitleRef = useRef('');
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const freshHighlightTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const editorRef = useRef<HTMLTextAreaElement>(null);
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const lastEditorWidthRef = useRef<number>(0);
 
-  // UI & Layout state
+  useEffect(() => {
+    chapterTitleRef.current = chapterTitle;
+  }, [chapterTitle]);
+
   const [isReaderMode, setIsReaderMode] = useState(() => searchParams.get('mode') === 'read');
   const [zenMode, setZenMode] = useState(false);
   const [mobileTocOpen, setMobileTocOpen] = useState(false);
@@ -86,30 +95,36 @@ function StoryStudioContent() {
   const exportMenuRef = useRef<HTMLDivElement>(null);
   const [prefs, setPrefs] = useState<ReaderPrefs>(DEFAULT_READER_PREFS);
 
-  // AI Co-writing state
   const [beatInput, setBeatInput] = useState('');
   const [generating, setGenerating] = useState(false);
+  const [generatingMode, setGeneratingMode] = useState<'continue' | 'retry' | 'revise'>('continue');
+  const [streamBaseContent, setStreamBaseContent] = useState('');
   const [streamingText, setStreamingText] = useState('');
   const [freshHighlight, setFreshHighlight] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
+  const [reviseOpen, setReviseOpen] = useState(false);
+  const [reviseInput, setReviseInput] = useState('');
+  const reviseInputRef = useRef<HTMLTextAreaElement>(null);
 
-  // 3 Ide Plot
+  // Teks yang ditampilkan di kanvas editor (langsung in-place saat streaming)
+  const displayedChapterContent = generating
+    ? joinBaseAndProse(streamBaseContent, streamingText)
+    : chapterContent;
+
   const [ideas, setIdeas] = useState<StoryIdeaItem[]>([]);
   const [loadingIdeas, setLoadingIdeas] = useState(false);
 
-  // Inline Prose Toolbar (sunting teks terseleksi)
   const [selectionRange, setSelectionRange] = useState<{ start: number; end: number; text: string } | null>(null);
   const [customRewriteInput, setCustomRewriteInput] = useState('');
   const [rewriting, setRewriting] = useState(false);
   const [rewritePreview, setRewritePreview] = useState<string | null>(null);
 
-  // Misc modals/loading
   const [addingChapter, setAddingChapter] = useState(false);
   const [deleteChapterTarget, setDeleteChapterTarget] = useState<StoryChapterItem | null>(null);
   const [deletingChapter, setDeletingChapter] = useState(false);
   const [summarizing, setSummarizing] = useState(false);
+  const [namingChapter, setNamingChapter] = useState(false);
 
-  // Muat preferensi kertas & tipografi dari localStorage
   useEffect(() => {
     try {
       const raw = localStorage.getItem(PREFS_STORAGE_KEY);
@@ -132,7 +147,6 @@ function StoryStudioContent() {
     } catch {}
   };
 
-  // Tutup menu ekspor saat klik luar
   useEffect(() => {
     if (!exportMenuOpen) return;
     const onDown = (e: MouseEvent) => {
@@ -142,7 +156,6 @@ function StoryStudioContent() {
     return () => document.removeEventListener('mousedown', onDown);
   }, [exportMenuOpen]);
 
-  // Pintasan Zen Mode (Ctrl+Shift+F)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'f') {
@@ -156,13 +169,61 @@ function StoryStudioContent() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [zenMode]);
 
-  // Auto-resize textarea editor agar terasa seperti kertas novel yang mengalir
-  useEffect(() => {
+  // Sinkronkan tinggi textarea presisi tanpa lompatan scroll
+  const syncEditorHeight = useCallback(() => {
     const el = editorRef.current;
     if (!el) return;
-    el.style.height = 'auto';
-    el.style.height = `${Math.max(420, el.scrollHeight + 24)}px`;
-  }, [chapterContent, prefs.font, prefs.size, isReaderMode, zenMode]);
+    const sc = scrollContainerRef.current;
+    const prevScrollTop = sc ? sc.scrollTop : null;
+    el.style.height = '0px';
+    const hasText = Boolean(el.value.trim());
+    const minEmptyHeight = generating ? 56 : 220;
+    const nextHeight = hasText ? Math.max(48, el.scrollHeight + 4) : minEmptyHeight;
+    el.style.height = `${nextHeight}px`;
+    if (sc && prevScrollTop !== null) {
+      sc.scrollTop = prevScrollTop;
+    }
+  }, [generating]);
+
+  useEffect(() => {
+    syncEditorHeight();
+  }, [displayedChapterContent, prefs.font, prefs.size, isReaderMode, zenMode, bibleOpen, loading, syncEditorHeight]);
+
+  // Hitung ulang tinggi saat lebar editor berubah
+  useEffect(() => {
+    const el = editorRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    lastEditorWidthRef.current = el.clientWidth;
+    const ro = new ResizeObserver((entries) => {
+      const nextWidth = entries[0]?.contentRect.width ?? el.clientWidth;
+      if (Math.abs(nextWidth - lastEditorWidthRef.current) > 0.5) {
+        lastEditorWidthRef.current = nextWidth;
+        syncEditorHeight();
+      }
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [syncEditorHeight, loading, isReaderMode, story?.is_owner]);
+
+  // Hitung ulang tinggi setelah webfont selesai dimuat
+  useEffect(() => {
+    if (typeof document === 'undefined' || !('fonts' in document)) return;
+    let active = true;
+    document.fonts.ready.then(() => {
+      if (active) syncEditorHeight();
+    });
+    return () => {
+      active = false;
+    };
+  }, [syncEditorHeight, loading, isReaderMode]);
+
+  useEffect(() => {
+    if (!reviseOpen) return;
+    const el = reviseInputRef.current;
+    if (!el) return;
+    el.focus();
+    el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }, [reviseOpen]);
 
   const loadStory = useCallback(async () => {
     setLoading(true);
@@ -202,7 +263,6 @@ function StoryStudioContent() {
   const activeChapter = chapters.find((c) => c.id === activeChapterId) || chapters[0] || null;
   const activeRevision = activeChapter ? revisionsByChapter[activeChapter.id] || null : null;
 
-  // Simpan bab aktif ke server
   const persistCurrentChapter = useCallback(
     async (overrideTitle?: string, overrideContent?: string) => {
       if (!story?.is_owner || !activeChapterId) return;
@@ -228,7 +288,6 @@ function StoryStudioContent() {
     [story, activeChapterId, chapterTitle, chapterContent]
   );
 
-  // Debounced auto-save saat mengetik
   const scheduleAutoSave = useCallback(
     (nextTitle: string, nextContent: string) => {
       dirtyRef.current = true;
@@ -244,6 +303,7 @@ function StoryStudioContent() {
   useEffect(() => {
     return () => {
       if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+      if (freshHighlightTimerRef.current) clearTimeout(freshHighlightTimerRef.current);
     };
   }, []);
 
@@ -261,6 +321,8 @@ function StoryStudioContent() {
     setSelectionRange(null);
     setRewritePreview(null);
     setIdeas([]);
+    setReviseOpen(false);
+    setReviseInput('');
     setSaveState('idle');
   };
 
@@ -282,6 +344,8 @@ function StoryStudioContent() {
       setChapterTitle(data.chapter.title);
       setChapterContent('');
       setIdeas([]);
+      setReviseOpen(false);
+      setReviseInput('');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Gagal menambah bab.');
     } finally {
@@ -332,12 +396,25 @@ function StoryStudioContent() {
     } catch {}
   };
 
-  // Streaming Lanjutkan Cerita / Coba Versi Lain
-  const handleGenerate = async (mode: 'continue' | 'retry' = 'continue', beatOverride?: string) => {
+  const handleGenerate = async (
+    mode: 'continue' | 'retry' | 'revise' = 'continue',
+    beatOverride?: string,
+    revisionInstructionOverride?: string
+  ) => {
     if (!story?.is_owner || !activeChapter || generating) return;
+    const revisionInstruction = (
+      revisionInstructionOverride !== undefined ? revisionInstructionOverride : reviseInput
+    ).trim();
+    if (mode === 'revise' && !revisionInstruction) return;
+
     if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
 
     const beat = (beatOverride !== undefined ? beatOverride : beatInput).trim();
+    const initialStreamBase =
+      mode === 'retry' || mode === 'revise' ? activeRevision?.base_content || '' : chapterContent;
+    setGeneratingMode(mode);
+    if (mode !== 'revise') setReviseOpen(false);
+    setStreamBaseContent(initialStreamBase);
     setGenerating(true);
     setStreamingText('');
     setError('');
@@ -355,7 +432,9 @@ function StoryStudioContent() {
         body: JSON.stringify({
           mode,
           beat,
+          revisionInstruction,
           content: chapterContent,
+          title: chapterTitle,
         }),
       });
 
@@ -386,27 +465,56 @@ function StoryStudioContent() {
             if (!payloadStr) continue;
             try {
               const payload = JSON.parse(payloadStr);
-              if (eventType === 'chunk' && payload.text) {
+              if (eventType === 'meta' && typeof payload.baseContent === 'string') {
+                setStreamBaseContent(payload.baseContent);
+              } else if (eventType === 'chunk' && payload.text) {
                 setStreamingText((prev) => prev + payload.text);
               } else if (eventType === 'done') {
+                const nextAutoTitle =
+                  typeof payload.title === 'string' &&
+                  payload.title.trim() &&
+                  isDefaultChapterTitle(chapterTitleRef.current)
+                    ? payload.title.trim()
+                    : null;
+                if (nextAutoTitle) {
+                  setChapterTitle(nextAutoTitle);
+                }
                 if (typeof payload.content === 'string') {
                   setChapterContent(payload.content);
                   setChapters((prev) =>
                     prev.map((c) =>
                       c.id === activeChapter.id
-                        ? { ...c, content: payload.content, word_count: payload.word_count ?? countWordsLocal(payload.content) }
+                        ? {
+                            ...c,
+                            ...(nextAutoTitle ? { title: nextAutoTitle } : {}),
+                            content: payload.content,
+                            word_count: payload.word_count ?? countWordsLocal(payload.content),
+                          }
                         : c
                     )
+                  );
+                } else if (nextAutoTitle) {
+                  setChapters((prev) =>
+                    prev.map((c) => (c.id === activeChapter.id ? { ...c, title: nextAutoTitle } : c))
                   );
                 }
                 if (payload.revision) {
                   setRevisionsByChapter((prev) => ({ ...prev, [activeChapter.id]: payload.revision }));
                 }
-                setBeatInput('');
+                if (mode === 'revise') {
+                  setReviseInput('');
+                  setReviseOpen(false);
+                } else {
+                  setBeatInput('');
+                }
                 setSaveState('saved');
                 dirtyRef.current = false;
+                if (freshHighlightTimerRef.current) clearTimeout(freshHighlightTimerRef.current);
                 setFreshHighlight(true);
-                setTimeout(() => setFreshHighlight(false), 3200);
+                freshHighlightTimerRef.current = setTimeout(() => {
+                  setFreshHighlight(false);
+                  freshHighlightTimerRef.current = null;
+                }, 3200);
               } else if (eventType === 'error') {
                 setError(payload.message || 'Terjadi kesalahan saat menulis cerita.');
               }
@@ -421,6 +529,7 @@ function StoryStudioContent() {
     } finally {
       setGenerating(false);
       setStreamingText('');
+      setStreamBaseContent('');
       abortRef.current = null;
     }
   };
@@ -461,6 +570,8 @@ function StoryStudioContent() {
         setChapterContent(data.chapter.content || '');
         setChapters((prev) => prev.map((c) => (c.id === data.chapter.id ? data.chapter : c)));
         setRevisionsByChapter((prev) => ({ ...prev, [activeChapter.id]: data.revision || null }));
+        setReviseOpen(false);
+        setReviseInput('');
       }
     } catch {
       setError('Gagal mengurungkan hasil generasi.');
@@ -493,7 +604,6 @@ function StoryStudioContent() {
     }
   };
 
-  // Deteksi sorotan teks di textarea untuk Inline Prose Toolbar
   const handleEditorSelect = () => {
     const el = editorRef.current;
     if (!el || generating) return;
@@ -632,6 +742,39 @@ function StoryStudioContent() {
     }
   };
 
+  const handleAutoNameChapter = async () => {
+    if (!story?.is_owner || !activeChapter || namingChapter || generating) return;
+    if (dirtyRef.current) {
+      if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+      await persistCurrentChapter();
+    }
+    setNamingChapter(true);
+    setError('');
+    try {
+      const res = await fetch(`/api/stories/${story.id}/chapters/${activeChapter.id}/title`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          title: chapterTitle,
+          content: chapterContent,
+          outline_notes: activeChapter.outline_notes || '',
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Gagal membuat judul bab otomatis.');
+      if (typeof data.title === 'string' && data.title.trim()) {
+        const nextTitle = data.title.trim();
+        setChapterTitle(nextTitle);
+        setChapters((prev) => prev.map((c) => (c.id === activeChapter.id ? { ...c, title: nextTitle } : c)));
+        if (!dirtyRef.current) setSaveState('saved');
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Gagal membuat judul bab otomatis.');
+    } finally {
+      setNamingChapter(false);
+    }
+  };
+
   const handleToggleBookmark = async () => {
     if (!story) return;
     if (!authLoading && !user) {
@@ -674,7 +817,7 @@ function StoryStudioContent() {
 
   const surface = getPaperSurfaceClasses(prefs.paper);
   const proseFont = getProseFontClasses(prefs.font, prefs.size);
-  const currentWords = countWordsLocal(chapterContent);
+  const currentWords = countWordsLocal(displayedChapterContent);
 
   return (
     <div
@@ -971,14 +1114,30 @@ function StoryStudioContent() {
             )}
 
             {/* Kanvas Kertas Editorial */}
-            <div className="flex-1 overflow-y-auto px-5 sm:px-8 pt-8 pb-44">
+            <div ref={scrollContainerRef} className="flex-1 overflow-y-auto px-5 sm:px-8 pt-8 pb-44">
               <div className="max-w-[68ch] mx-auto space-y-4">
                 <div className="space-y-1">
-                  <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-[0.14em] text-indigo-600 dark:text-indigo-400">
+                  <div className="flex items-center justify-between gap-2 text-[11px] font-bold uppercase tracking-[0.14em] text-indigo-600 dark:text-indigo-400">
                     <span>Bab {activeChapter.chapter_number}</span>
-                    <span className={`font-sans font-normal normal-case tracking-normal ${surface.mutedText}`}>
-                      {currentWords.toLocaleString('id-ID')} kata
-                    </span>
+                    <div className="flex items-center gap-2.5">
+                      <button
+                        type="button"
+                        disabled={
+                          generating ||
+                          namingChapter ||
+                          (chapterContent.trim().length < 30 && (activeChapter.outline_notes || '').trim().length < 10)
+                        }
+                        onClick={handleAutoNameChapter}
+                        title="Buat atau perbarui judul bab secara otomatis dari isi naskah"
+                        className="inline-flex items-center gap-1 font-sans font-semibold normal-case tracking-normal text-[11px] px-2 py-0.5 rounded-md border border-indigo-500/30 hover:bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 disabled:opacity-40 disabled:pointer-events-none transition-colors"
+                      >
+                        {namingChapter ? <Loader2 className="w-3 h-3 animate-spin" /> : <Sparkles className="w-3 h-3" />}
+                        <span>{namingChapter ? 'Menamai...' : 'Judul Otomatis'}</span>
+                      </button>
+                      <span className={`font-sans font-normal normal-case tracking-normal ${surface.mutedText}`}>
+                        {currentWords.toLocaleString('id-ID')} kata
+                      </span>
+                    </div>
                   </div>
                   <AutoResizeTextarea
                     rows={1}
@@ -998,82 +1157,170 @@ function StoryStudioContent() {
 
                 <textarea
                   ref={editorRef}
+                  rows={1}
                   spellCheck={prefs.spellCheck}
-                  value={chapterContent}
+                  value={displayedChapterContent}
                   readOnly={generating}
                   onSelect={handleEditorSelect}
                   onChange={(e) => {
+                    if (generating) return;
                     const next = e.target.value;
                     setChapterContent(next);
                     scheduleAutoSave(chapterTitle, next);
                   }}
-                  placeholder="Mulai mengetik kisahmu di sini, atau ketik arahan singkat di Bilah Sutradara di bawah lalu klik Lanjutkan Cerita..."
-                  className={`w-full bg-transparent resize-none focus:outline-none ${proseFont} ${surface.proseText} placeholder:opacity-40 transition-colors rounded-xl ${
-                    freshHighlight ? 'bg-indigo-500/5 ring-1 ring-indigo-500/20 p-2 -mx-2' : ''
+                  placeholder={
+                    generating
+                      ? 'Menyusun prosa...'
+                      : 'Mulai mengetik kisahmu di sini, atau ketik arahan singkat di Bilah Sutradara di bawah lalu klik Lanjutkan Cerita...'
+                  }
+                  className={`block w-full overflow-hidden bg-transparent resize-none focus:outline-none ${proseFont} ${surface.proseText} placeholder:opacity-40 transition-colors rounded-xl ${
+                    freshHighlight ? 'bg-indigo-500/[0.04] shadow-[0_0_0_6px_rgba(99,102,241,0.05)]' : ''
                   }`}
                 />
 
-                {/* Live streaming blok baru */}
+                {/* Indikator status tipis saat AI menulis langsung ke dalam kanvas naskah */}
                 {generating && (
-                  <div className="rounded-2xl bg-indigo-50/70 dark:bg-indigo-950/35 border border-indigo-200/70 dark:border-indigo-800/60 p-4 space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-current/10 text-xs">
                     <div className="flex items-center gap-2 text-[11px] font-semibold text-indigo-600 dark:text-indigo-400">
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                      <span>AI sedang merangkai prosa...</span>
+                      <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                      <span>
+                        {generatingMode === 'revise'
+                          ? 'AI sedang merevisi blok terakhir sesuai arahanmu...'
+                          : generatingMode === 'retry'
+                            ? 'AI sedang merangkai versi lain...'
+                            : 'AI sedang merangkai prosa...'}
+                      </span>
                     </div>
-                    <p className={`${proseFont} ${surface.proseText} whitespace-pre-line`}>
-                      {streamingText || '...'}
-                    </p>
+                    <span className={`text-[11px] ${surface.mutedText}`}>Menulis langsung ke naskah</span>
                   </div>
                 )}
 
-                {/* Bar Variasi & Undo untuk blok generasi AI terakhir */}
+                {/* Bar Variasi, Revisi & Undo untuk blok generasi AI terakhir */}
                 {!generating && activeRevision && activeRevision.variants.length > 0 && (
-                  <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-current/10 text-xs">
-                    <div className="flex items-center gap-1.5">
-                      <span className={`text-[11px] ${surface.mutedText}`}>Blok AI terakhir:</span>
-                      {activeRevision.variants.length > 1 && (
-                        <div className="inline-flex items-center gap-1 rounded-lg border border-current/15 px-1.5 py-0.5">
-                          <button
-                            type="button"
-                            disabled={activeRevision.active_index <= 0}
-                            onClick={() => handleSelectVariant(activeRevision.active_index - 1)}
-                            className="disabled:opacity-30"
-                          >
-                            <ChevronLeft className="w-3.5 h-3.5" />
-                          </button>
-                          <span className="text-[11px] font-mono px-1">
-                            {activeRevision.active_index + 1}/{activeRevision.variants.length}
+                  <div className="space-y-2.5 pt-2 border-t border-current/10 text-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-1.5">
+                        <span className={`text-[11px] ${surface.mutedText}`}>Blok AI terakhir:</span>
+                        {activeRevision.variants.length > 1 && (
+                          <div className="inline-flex items-center gap-1 rounded-lg border border-current/15 px-1.5 py-0.5">
+                            <button
+                              type="button"
+                              disabled={activeRevision.active_index <= 0}
+                              onClick={() => handleSelectVariant(activeRevision.active_index - 1)}
+                              className="disabled:opacity-30"
+                            >
+                              <ChevronLeft className="w-3.5 h-3.5" />
+                            </button>
+                            <span className="text-[11px] font-mono px-1">
+                              {activeRevision.active_index + 1}/{activeRevision.variants.length}
+                            </span>
+                            <button
+                              type="button"
+                              disabled={activeRevision.active_index >= activeRevision.variants.length - 1}
+                              onClick={() => handleSelectVariant(activeRevision.active_index + 1)}
+                              className="disabled:opacity-30"
+                            >
+                              <ChevronRight className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setReviseOpen((v) => !v)}
+                          aria-expanded={reviseOpen}
+                          className={`h-7 px-2.5 rounded-lg border text-[11px] font-medium inline-flex items-center gap-1 transition-colors ${
+                            reviseOpen
+                              ? 'border-indigo-500 bg-indigo-600 text-white'
+                              : 'border-indigo-500/40 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-500/10'
+                          }`}
+                        >
+                          <PenLine className="w-3 h-3" />
+                          <span>Revisi</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleGenerate('retry')}
+                          className="h-7 px-2.5 rounded-lg border border-current/15 hover:bg-black/5 dark:hover:bg-white/10 text-[11px] font-medium inline-flex items-center gap-1 transition-colors"
+                        >
+                          <RefreshCw className="w-3 h-3" />
+                          <span>Coba Versi Lain</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleUndoRevision}
+                          className="h-7 px-2.5 rounded-lg border border-rose-300/60 dark:border-rose-800 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-[11px] font-medium inline-flex items-center gap-1 transition-colors"
+                        >
+                          <RotateCcw className="w-3 h-3" />
+                          <span>Urungkan</span>
+                        </button>
+                      </div>
+                    </div>
+
+                    {reviseOpen && (
+                      <div className={`rounded-2xl border border-indigo-500/25 ${surface.chromeBg} p-3 space-y-2.5 shadow-sm`}>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[11px] font-semibold text-indigo-600 dark:text-indigo-400 inline-flex items-center gap-1.5">
+                            <PenLine className="w-3.5 h-3.5" />
+                            <span>Revisi Blok AI Terakhir</span>
                           </span>
                           <button
                             type="button"
-                            disabled={activeRevision.active_index >= activeRevision.variants.length - 1}
-                            onClick={() => handleSelectVariant(activeRevision.active_index + 1)}
-                            className="disabled:opacity-30"
+                            onClick={() => setReviseOpen(false)}
+                            aria-label="Tutup panel revisi"
+                            className={`${surface.mutedText} hover:opacity-80`}
                           >
-                            <ChevronRight className="w-3.5 h-3.5" />
+                            <X className="w-3.5 h-3.5" />
                           </button>
                         </div>
-                      )}
-                    </div>
 
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => handleGenerate('retry')}
-                        className="h-7 px-2.5 rounded-lg border border-current/15 hover:bg-black/5 dark:hover:bg-white/10 text-[11px] font-medium inline-flex items-center gap-1 transition-colors"
-                      >
-                        <RefreshCw className="w-3 h-3" />
-                        <span>Coba Versi Lain</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={handleUndoRevision}
-                        className="h-7 px-2.5 rounded-lg border border-rose-300/60 dark:border-rose-800 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-[11px] font-medium inline-flex items-center gap-1 transition-colors"
-                      >
-                        <RotateCcw className="w-3 h-3" />
-                        <span>Urungkan</span>
-                      </button>
-                    </div>
+                        <AutoResizeTextarea
+                          ref={reviseInputRef}
+                          rows={2}
+                          maxHeight={140}
+                          submitOnEnter
+                          onEnterSubmit={() => {
+                            if (!generating && reviseInput.trim()) handleGenerate('revise');
+                          }}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Escape') {
+                              e.preventDefault();
+                              setReviseOpen(false);
+                            }
+                          }}
+                          value={reviseInput}
+                          onChange={(e) => setReviseInput(e.target.value)}
+                          placeholder="Tulis perubahan yang diinginkan pada blok AI terakhir (mis: perpanjang dialog, buat suasana lebih tegang, ubah reaksi tokoh...)"
+                          className={`w-full px-3 py-2 rounded-xl border border-current/15 bg-transparent text-xs sm:text-sm leading-relaxed ${surface.proseText} placeholder:opacity-50 focus:outline-none focus:border-indigo-500`}
+                        />
+
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className={`text-[11px] ${surface.mutedText}`}>
+                            Hasil revisi disimpan sebagai versi baru sehingga tetap bisa dibandingkan.
+                          </span>
+                          <div className="flex items-center gap-1.5 ml-auto">
+                            <button
+                              type="button"
+                              onClick={() => setReviseOpen(false)}
+                              className={`h-7 px-3 rounded-lg border border-current/15 hover:bg-black/5 dark:hover:bg-white/10 text-[11px] font-medium ${surface.mutedText} transition-colors`}
+                            >
+                              Batal
+                            </button>
+                            <button
+                              type="button"
+                              disabled={generating || !reviseInput.trim()}
+                              onClick={() => handleGenerate('revise')}
+                              className="h-7 px-3 rounded-lg bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-[11px] font-semibold inline-flex items-center gap-1 transition-colors"
+                            >
+                              <Sparkles className="w-3 h-3" />
+                              <span>Buat Revisi</span>
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    )}
                   </div>
                 )}
               </div>

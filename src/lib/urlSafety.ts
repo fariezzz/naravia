@@ -27,10 +27,7 @@ function parseIpv4(ip: string): [number, number, number, number] | null {
   return [nums[0], nums[1], nums[2], nums[3]];
 }
 
-/**
- * IP yang selalu berbahaya (metadata cloud, link-local, unspecified, multicast),
- * termasuk pada konfigurasi lokal.
- */
+// IP berbahaya (metadata cloud, link-local, unspecified, multicast)
 export function isAlwaysBlockedIp(rawIp: string): boolean {
   const ip = normalizeIp(rawIp);
   const ipv4 = parseIpv4(ip);
@@ -51,9 +48,7 @@ export function isAlwaysBlockedIp(rawIp: string): boolean {
   return false;
 }
 
-/**
- * IP loopback dan jaringan privat RFC1918 / ULA.
- */
+// IP loopback dan jaringan privat RFC1918 / ULA
 export function isPrivateOrLoopbackIp(rawIp: string): boolean {
   const ip = normalizeIp(rawIp);
   const ipv4 = parseIpv4(ip);
@@ -140,9 +135,7 @@ export function assertSafeProviderUrlSync(
   return parsed;
 }
 
-/**
- * Validasi penuh URL keluar (termasuk resolusi DNS) untuk mencegah SSRF ke jaringan internal/metadata.
- */
+// Validasi URL keluar beserta resolusi DNS untuk mencegah SSRF
 export async function assertSafeProviderUrl(
   rawUrl: string,
   options?: { allowPrivate?: boolean; skipDns?: boolean }

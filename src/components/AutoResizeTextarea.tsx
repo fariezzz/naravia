@@ -4,22 +4,16 @@ import React, { forwardRef, useCallback, useEffect, useImperativeHandle, useRef 
 
 export interface AutoResizeTextareaProps
   extends Omit<React.TextareaHTMLAttributes<HTMLTextAreaElement>, 'onSubmit'> {
-  /** Tinggi maksimal dalam piksel sebelum memunculkan scroll vertikal internal (bawaan: 160px). */
+  // Tinggi maksimal (px) sebelum scroll internal (bawaan 160)
   maxHeight?: number;
-  /** Jika true, tombol Enter (tanpa Shift di desktop) memanggil onEnterSubmit alih-alih membuat baris baru. */
+  // Enter tanpa Shift memanggil onEnterSubmit
   submitOnEnter?: boolean;
   onEnterSubmit?: () => void;
-  /**
-   * Jika true, teks tetap turun baris (word-wrap) saat melebihi lebar kotak agar seluruh kalimat terbaca,
-   * tetapi karakter Enter/newline tidak diizinkan (cocok untuk Tagline, daftar Tag, atau Judul).
-   */
+  // Tetap word-wrap namun melarang newline (cocok untuk judul/tag)
   singleParagraph?: boolean;
 }
 
-/**
- * Textarea yang tampak ramping seperti input satu baris saat teks pendek, lalu otomatis
- * memanjang ke bawah saat teks melewati lebar kotak agar pengguna tidak perlu scroll horizontal.
- */
+// Textarea auto-tinggi yang memanjang vertikal saat teks melewati lebar kotak
 const AutoResizeTextarea = forwardRef<HTMLTextAreaElement, AutoResizeTextareaProps>(function AutoResizeTextarea(
   {
     maxHeight = 160,
@@ -88,7 +82,7 @@ const AutoResizeTextarea = forwardRef<HTMLTextAreaElement, AutoResizeTextareaPro
         if (onEnterSubmit) {
           onEnterSubmit();
         } else {
-          // Izinkan Enter men-submit form induk seperti <input type="text"> bila berada di dalam <form>
+          // Izinkan Enter men-submit form induk seperti input satu baris
           const form = e.currentTarget.form;
           if (form) form.requestSubmit();
         }

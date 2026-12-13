@@ -114,7 +114,7 @@ export default function StoryCover({
     );
   }
 
-  // Mode sampul mini (kartu Beranda & Sidebar Bab): jilid buku hardcover + monogram serif agar tidak pernah terpotong
+  // Mode mini: jilid buku hardcover + monogram serif agar tidak terpotong
   if (compact) {
     return (
       <div

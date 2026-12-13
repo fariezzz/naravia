@@ -28,7 +28,7 @@ function ensureJsonText(val: unknown, fallback = '[]'): string {
   }
 }
 
-// Unduh salinan seluruh data milik akun ini dalam format JSON (pengganti cadangan file database)
+// Ekspor seluruh data akun dalam format JSON
 export async function GET(req: NextRequest) {
   try {
     const user = await requireUser(req);
@@ -136,11 +136,7 @@ export async function GET(req: NextRequest) {
   }
 }
 
-/**
- * Memulihkan (restore/import) file cadangan `naravia-export` JSON ke akun pengguna saat ini.
- * Seluruh ID dibuat ulang dengan pemetaan relasi penuh agar aman terhadap bentrok ID
- * dan tidak pernah menimpa data milik akun lain.
- */
+// Restore cadangan JSON naravia-export dengan ID baru agar aman dari bentrok
 export async function POST(req: NextRequest) {
   try {
     const user = await requireUser(req);
@@ -156,7 +152,7 @@ export async function POST(req: NextRequest) {
       return jsonError('Format berkas tidak dikenali. Pilih berkas JSON hasil Ekspor Data Naravia.', 400);
     }
 
-    // Patuhi batas kapasitas entitas per akun agar restore berulang tidak melampaui kuota
+    // Patuhi batas entitas per akun saat restore
     const [charCnt, worldCnt, personaCnt] = await Promise.all([
       queryOne<{ cnt: number }>('SELECT COUNT(*) AS cnt FROM characters WHERE user_id = $1', [user.id]),
       queryOne<{ cnt: number }>('SELECT COUNT(*) AS cnt FROM worlds WHERE user_id = $1', [user.id]),
@@ -180,7 +176,7 @@ export async function POST(req: NextRequest) {
     const storyCastIn = Array.isArray(body.story_cast) ? body.story_cast.slice(0, 2000) : [];
     const storyChaptersIn = Array.isArray(body.story_chapters) ? body.story_chapters.slice(0, 3000) : [];
 
-    // Validasi avatar, sampul, dan snapshot sebelum masuk transaksi agar IDOR /uploads dicegah
+    // Validasi kepemilikan aset & snapshot sebelum transaksi (cegah IDOR)
     const safeCharAvatars = new Map<number, string>();
     for (let i = 0; i < charactersIn.length; i++) {
       safeCharAvatars.set(i, await assertAvatarOwnership(charactersIn[i]?.avatar, user.id));

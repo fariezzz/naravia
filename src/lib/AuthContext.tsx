@@ -39,7 +39,7 @@ export function AuthProvider({
   const [loading, setLoading] = useState(!initialUser);
   const pathname = usePathname();
   const router = useRouter();
-  // Beranda bersifat publik: tamu melihat halaman perkenalan, pengguna yang sudah masuk melihat dashboard
+  // Beranda publik: landing untuk tamu, dashboard untuk pengguna masuk
   const isPublic = pathname === '/' || PUBLIC_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`));
 
   const refresh = useCallback(async () => {
@@ -84,7 +84,7 @@ export function AuthProvider({
       if (callApi) {
         await fetch('/api/auth/logout', { method: 'POST' }).catch(() => undefined);
       }
-      // Cache klien berisi data akun sebelumnya; wajib dibersihkan sebelum akun lain masuk
+      // Bersihkan cache klien akun sebelumnya sebelum akun baru masuk
       invalidateClientCache();
       setUser(null);
       router.replace('/login');

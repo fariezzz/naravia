@@ -21,10 +21,7 @@ function escapeRegex(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-/**
- * Mencocokkan kata kunci pada batas kata Unicode agar kata pendek (mis. "api")
- * tidak salah memicu pada kata lain (mis. "tapi" atau "rapi").
- */
+// Cocokkan kata kunci pada batas kata Unicode agar tak salah picu
 export function keywordMatchesText(keyword: string, haystack: string): boolean {
   const kw = keyword.trim();
   if (!kw || !haystack) return false;
@@ -33,10 +30,7 @@ export function keywordMatchesText(keyword: string, haystack: string): boolean {
   return pattern.test(haystack);
 }
 
-/**
- * Menyaring, mengurutkan berdasarkan jumlah & kekhususan kecocokan kata kunci,
- * dan membatasi jumlah entri/karakter lore agar konteks prompt tetap terkendali.
- */
+// Saring, urutkan, dan batasi entri lore agar konteks prompt terkendali
 export function matchLoreEntries(
   entries: LoreEntryRow[],
   recentConversationText: string,
@@ -54,8 +48,7 @@ export function matchLoreEntries(
     const matchedKeywords = keywords.filter((kw) => keywordMatchesText(kw, haystack));
     if (matchedKeywords.length === 0) continue;
 
-    // Entri dengan lebih banyak kecocokan atau kata kunci lebih spesifik mendapat prioritas lebih tinggi
-    const specificity = matchedKeywords.reduce((sum, kw) => sum + Math.min(kw.length, 24), 0);
+        const specificity = matchedKeywords.reduce((sum, kw) => sum + Math.min(kw.length, 24), 0);
     const score = matchedKeywords.length * 100 + specificity;
 
     scored.push({
@@ -86,11 +79,7 @@ export function matchLoreEntries(
   return selected;
 }
 
-/**
- * Mengambil informasi Dunia dan entri Lorebook yang relevan dengan percakapan terakhir.
- * Untuk karakter publik, dunia yang tertaut pada karakter publik tersebut ikut diizinkan
- * sebagai konteks percakapan (tanpa mengekspos kontrol edit milik pembuatnya).
- */
+// Ambil dunia dan lore relevan (izinkan dunia tertaut untuk karakter publik)
 export async function getRelevantLore(
   userId: string,
   worldId: string | null | undefined,

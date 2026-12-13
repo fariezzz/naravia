@@ -10,9 +10,7 @@ export const runtime = 'nodejs';
 
 type Ctx = { params: Promise<{ id: string }> };
 
-/**
- * Mencabangkan (fork) sebuah percakapan hingga pesan tertentu tanpa menghapus alur aslinya.
- */
+// Fork percakapan hingga pesan tertentu tanpa mengubah alur asli
 export async function POST(req: NextRequest, context: Ctx) {
   try {
     const user = await requireUser(req);

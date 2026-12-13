@@ -8,9 +8,7 @@ export const runtime = 'nodejs';
 
 type Ctx = { params: Promise<{ id: string }> };
 
-/**
- * Menambah atau menghapus bookmark pada karakter publik / milik sendiri.
- */
+// Toggle bookmark karakter publik atau milik sendiri
 export async function POST(req: NextRequest, context: Ctx) {
   try {
     const user = await requireUser(req);

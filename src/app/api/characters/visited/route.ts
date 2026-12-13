@@ -8,17 +8,7 @@ export const dynamic = 'force-dynamic';
 
 const MAX_ITEMS = 12;
 
-/**
- * Karakter milik pengguna lain yang pernah diajak mengobrol oleh pemanggil.
- * Diturunkan otomatis dari riwayat percakapan, tanpa tabel tambahan.
- *
- * Karakter milik sendiri tidak disertakan karena sudah tampil di grid utama.
- * Satu entri mewakili satu karakter, menunjuk ke percakapan terakhir dengannya.
- *
- * Karakter yang pemiliknya sudah menghapusnya tidak muncul di sini: tautan
- * karakternya lepas (character_id menjadi NULL) sehingga pemiliknya tidak bisa
- * lagi dipastikan. Percakapannya tetap bisa dibuka lewat Percakapan Terakhir.
- */
+// Karakter milik orang lain yang pernah diajak chat (diturunkan dari riwayat)
 export async function GET(req: NextRequest) {
   try {
     const user = await requireUser(req);
@@ -70,7 +60,7 @@ export async function GET(req: NextRequest) {
         avatar: r.avatar || '',
         creator_name: r.creator_name,
         updated_at: r.updated_at,
-        // Profil karakternya tidak bisa dibuka lagi, tetapi riwayat percakapan tetap bisa
+        // Abaikan karakter terhapus (character_id NULL); riwayat tetap bisa dibuka
         is_locked: Boolean(r.is_locked),
         chat_count: Number(r.chat_count || 0),
       })),

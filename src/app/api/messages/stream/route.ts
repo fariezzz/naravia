@@ -9,7 +9,7 @@ import { cleanCharacterOutput, LLMMessage, streamLLMResponse } from '@/lib/llm';
 import { enforceLlmRateLimit } from '@/lib/rateLimit';
 import { assertTokenBudget, requireLiveChatCharacter, requireOwnedChat, requireOwnedMessage } from '@/lib/store';
 
-// Wajib dinamis agar Next.js tidak men-cache atau mem-buffer respons streaming SSE ini
+// Wajib dinamis agar SSE tidak di-cache/buffer Next.js
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
@@ -26,7 +26,7 @@ export async function POST(req: NextRequest) {
   try {
     const user = await requireUser(req);
     enforceLlmRateLimit(user.id);
-    // Cek kuota sebelum menyimpan apa pun agar pengguna mendapat error HTTP yang jelas
+    // Cek kuota lebih dulu sebelum menyimpan pesan
     await assertTokenBudget(user.id);
 
     const body = await readJson(req);
@@ -43,8 +43,7 @@ export async function POST(req: NextRequest) {
     let userMessageRow: MessageRow | null = null;
 
     if (isRegenerate) {
-      // Alur regenerate / buat alternatif swipe baru
-      const msg = await requireOwnedMessage(user.id, String(body.messageId || ''));
+        const msg = await requireOwnedMessage(user.id, String(body.messageId || ''));
       if (msg.role !== 'character') return jsonError('Pesan karakter tidak ditemukan.', 404);
 
       chat = await requireOwnedChat(user.id, msg.chat_id);
@@ -69,8 +68,7 @@ export async function POST(req: NextRequest) {
       ({ llmMessages, temperature, maxTokens, matchedLore } = ctx);
       charMessageId = msg.id;
     } else {
-      // Alur kirim pesan baru / lanjutkan narasi
-      const userText = String(body.content || '').trim();
+        const userText = String(body.content || '').trim();
       if (userText.length > MAX_MESSAGE_LENGTH) return jsonError('Pesan terlalu panjang.', 400);
 
       chat = await requireOwnedChat(user.id, String(body.chatId || ''));
@@ -167,7 +165,7 @@ export async function POST(req: NextRequest) {
             })
           );
 
-          // Sinyal request diteruskan agar tombol Berhenti ikut membatalkan panggilan ke provider
+          // Teruskan abort signal klien agar tombol Berhenti membatalkan provider
           const gen = streamLLMResponse(llmMessages, {
             userId: user.id,
             characterId: finalCharacter.id,
@@ -183,7 +181,7 @@ export async function POST(req: NextRequest) {
             controller.enqueue(sse({ type: 'chunk', text: chunk }));
           }
 
-          // Pembersihan glitch/tag internal dijalankan pada teks utuh, bukan per-chunk
+          // Bersihkan glitch/tag pada teks utuh setelah stream selesai
           const finalContent = cleanCharacterOutput(rawAccumulated, finalCharacter.name) || rawAccumulated.trim();
           if (!finalContent) {
             await discardEmptyPlaceholder();

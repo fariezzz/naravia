@@ -6,7 +6,10 @@ import { generateLLMResponse } from './llm';
 import { getRelevantLore } from './lore';
 import {
   buildCharacterCastBio,
+  buildStoryChapterTitleMessages,
   buildStorySummaryMessages,
+  cleanGeneratedChapterTitle,
+  isDefaultChapterTitle,
   STORY_GENRES,
   STORY_LENGTH_PRESETS,
   STORY_POVS,
@@ -17,11 +20,7 @@ import type { VisibleStory } from './store';
 // Melacak bab yang sedang diringkas di latar belakang agar tidak duplikat panggilan LLM
 const summarizingChapterIds = new Set<string>();
 
-/**
- * Meringkas bab-bab sebelumnya secara otomatis di latar belakang (fire-and-forget)
- * apabila belum memiliki `summary` dan panjang teks memadai.
- * Dibatasi maksimal 2 bab per pemicu agar ramah terhadap kuota token harian.
- */
+// Auto-ringkas maks. 2 bab sebelumnya di latar belakang bila belum punya summary
 export function triggerBackgroundChapterSummaries(
   userId: string,
   storyId: string,
@@ -64,6 +63,85 @@ export function triggerBackgroundChapterSummaries(
         summarizingChapterIds.delete(ch.id);
       }
     })();
+  }
+}
+
+// Buat satu judul bab dari isi naskah atau kerangka menggunakan AI
+export async function generateChapterTitleForChapter(params: {
+  userId: string;
+  story: Pick<StoryRow, 'id' | 'title' | 'genre' | 'tone'>;
+  chapter: Pick<StoryChapterRow, 'chapter_number' | 'title' | 'outline_notes' | 'content'>;
+  existingTitles?: string[];
+  avoidCurrentTitle?: boolean;
+  timeoutMs?: number;
+}): Promise<string | null> {
+  const llmRes = await generateLLMResponse(
+    buildStoryChapterTitleMessages({
+      story: params.story,
+      chapter: params.chapter,
+      existingTitles: params.existingTitles,
+      avoidCurrentTitle: params.avoidCurrentTitle,
+    }),
+    {
+      userId: params.userId,
+      storyId: params.story.id,
+      temperature: params.avoidCurrentTitle ? 0.75 : 0.45,
+      maxTokens: 600,
+      actionType: 'title',
+      outputMode: 'raw',
+      timeoutMs: params.timeoutMs ?? 15_000,
+    }
+  );
+  const cleaned = cleanGeneratedChapterTitle(llmRes.text || '');
+  return cleaned || null;
+}
+
+// Auto-namai bab setelah generate bila judul masih bawaan (non-blocking error)
+export async function maybeAutoNameChapter(params: {
+  userId: string;
+  story: Pick<StoryRow, 'id' | 'title' | 'genre' | 'tone'>;
+  chapter: Pick<StoryChapterRow, 'id' | 'chapter_number' | 'title' | 'outline_notes'>;
+  content: string;
+  currentTitle?: string;
+  existingTitles?: string[];
+}): Promise<string | null> {
+  const effectiveTitle = params.currentTitle ?? params.chapter.title;
+  if (!isDefaultChapterTitle(effectiveTitle)) return null;
+  if ((params.content || '').trim().length < 80) return null;
+
+  try {
+    const generated = await generateChapterTitleForChapter({
+      userId: params.userId,
+      story: params.story,
+      chapter: {
+        chapter_number: params.chapter.chapter_number,
+        title: effectiveTitle,
+        outline_notes: params.chapter.outline_notes,
+        content: params.content,
+      },
+      existingTitles: params.existingTitles,
+      timeoutMs: 12_000,
+    });
+    if (!generated) return null;
+
+    // Pastikan judul DB masih bawaan agar tidak menimpa judul manual
+    const latest = await queryOne<{ title: string }>(
+      'SELECT title FROM story_chapters WHERE id = $1 AND story_id = $2',
+      [params.chapter.id, params.story.id]
+    );
+    if (!latest || !isDefaultChapterTitle(latest.title)) return null;
+
+    await execute(
+      'UPDATE story_chapters SET title = $1, updated_at = now() WHERE id = $2 AND story_id = $3',
+      [generated, params.chapter.id, params.story.id]
+    );
+    return generated;
+  } catch (err) {
+    console.warn(
+      `[story] Gagal auto-nama bab ${params.chapter.chapter_number}:`,
+      err instanceof Error ? err.message : err
+    );
+    return null;
   }
 }
 
@@ -248,10 +326,7 @@ export function buildPersonaCastBio(persona: {
   return parts.join('\n').trim();
 }
 
-/**
- * Menyiapkan data pemeran novel; mendukung tautan ke karakter Naravia milik pengguna/publik,
- * tautan ke Persona pengguna, maupun tokoh lokal khusus cerita.
- */
+// Normalisasi pemeran novel dari karakter Naravia, Persona, atau tokoh lokal
 export async function resolveCastEntries(userId: string, rawCast: unknown) {
   if (!Array.isArray(rawCast)) return [];
   const items = rawCast.slice(0, 20) as CastInputItem[];

@@ -141,3 +141,12 @@ export function getProseFontClasses(font: StoryFontFamily, size: StoryFontSize):
           : 'text-[17px] leading-[1.85]';
   return `${fontCls} ${sizeCls}`;
 }
+
+// Gabungkan naskah dasar dan prosa baru (selaras dengan server)
+export function joinBaseAndProse(base: string, prose: string): string {
+  const b = (base || '').trimEnd();
+  const p = (prose || '').trimStart();
+  if (!b) return p;
+  if (!p) return b;
+  return `${b}\n\n${p}`;
+}

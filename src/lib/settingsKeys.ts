@@ -1,6 +1,6 @@
-// Daftar kunci setelan. Modul murni tanpa akses database agar aman diimpor dari mana saja.
+// Kunci setelan murni (tanpa akses DB agar aman diimpor klien/server)
 
-// Setelan global yang hanya boleh dibaca/diubah admin (provider AI, kunci API, pendaftaran, kuota)
+// Setelan global khusus admin (provider AI, API key, pendaftaran, kuota)
 export const SYSTEM_SETTING_KEYS = [
   'provider',
   'llm_base_url',
@@ -46,7 +46,7 @@ export const USER_SETTING_DEFAULTS: Record<string, string> = {
   auto_extract_memory: 'true',
 };
 
-// Nilai awal setelan global saat database pertama kali dibuat (diambil dari environment)
+// Nilai bawaan setelan global saat inisialisasi DB dari env
 export function systemDefaultsFromEnv(): Record<string, string> {
   return {
     provider: 'auto',

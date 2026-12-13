@@ -139,7 +139,7 @@ export default function StoryReaderView({
                   {story.title}
                 </h1>
                 <p className={`text-xs ${surface.mutedText}`}>
-                  Ditulis oleh <span className="font-semibold">{story.creator_name}</span> &bull; {chapters.length} bab
+                  Ditulis oleh <span className="font-semibold">{story.creator_name}</span> | {chapters.length} bab
                 </p>
                 {story.synopsis && (
                   <p className={`text-sm italic leading-relaxed pt-1 ${surface.mutedText}`}>

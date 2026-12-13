@@ -1,10 +1,5 @@
 #!/usr/bin/env node
-// Membuat akun admin baru, atau menjadikan akun yang sudah ada sebagai admin.
-//
-// Pemakaian:
-//   node --env-file=.env.local scripts/create-admin.mjs --email admin@contoh.com --name "Admin"
-// Kata sandi diminta secara interaktif (tidak ditampilkan, tidak tersimpan di riwayat shell).
-// Untuk otomasi, kata sandi bisa diberikan lewat variabel lingkungan ADMIN_PASSWORD.
+// Buat/promosikan admin via CLI (sandi interaktif atau env ADMIN_PASSWORD)
 import { randomBytes, scrypt } from 'node:crypto';
 import readline from 'node:readline';
 import pg from 'pg';

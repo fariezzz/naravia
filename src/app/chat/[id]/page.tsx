@@ -299,7 +299,7 @@ export default function ChatRoomPage() {
     };
   }, [actionMenu]);
 
-  // Pintasan keyboard desktop: Esc (batal edit / tutup drawer / stop stream), Alt+ArrowLeft/Right (swipe balasan terakhir)
+  // Pintasan keyboard: Esc (batal/tutup/stop), Alt+Panah (swipe terakhir)
   useEffect(() => {
     const onGlobalKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {

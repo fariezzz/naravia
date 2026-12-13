@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server';
 import { requireUser } from '@/lib/auth';
 import { handleApiError, jsonError, readJson, redactInternalDetails } from '@/lib/http';
-import { cleanStoryOutput, streamLLMResponse } from '@/lib/llm';
+import { cleanStoryOutput, createStoryStreamFilter, streamLLMResponse } from '@/lib/llm';
 import { enforceLlmRateLimit, enforceRateLimit } from '@/lib/rateLimit';
 import { loadStoryGenerationBundle } from '@/lib/storyHelpers';
 import { buildStoryRewriteMessages, RewriteAction } from '@/lib/storyPrompt';
@@ -58,6 +58,7 @@ export async function POST(
         };
 
         let rawAccumulated = '';
+        const streamFilter = createStoryStreamFilter();
         try {
           const gen = streamLLMResponse(messages, {
             userId: user.id,
@@ -74,9 +75,12 @@ export async function POST(
             if (step.done) break;
             if (step.value) {
               rawAccumulated += step.value;
-              sendEvent('chunk', { text: step.value });
+              const safeChunk = streamFilter.push(step.value);
+              if (safeChunk) sendEvent('chunk', { text: safeChunk });
             }
           }
+          const flushed = streamFilter.flush();
+          if (flushed) sendEvent('chunk', { text: flushed });
 
           const cleaned = cleanStoryOutput(rawAccumulated);
           sendEvent('done', { rewrittenText: cleaned });

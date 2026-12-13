@@ -48,7 +48,7 @@ interface RecentChatItem {
   updated_at: string;
 }
 
-// Karakter milik pengguna lain yang pernah diajak chat, diturunkan dari riwayat percakapan
+// Karakter orang lain yang pernah diajak chat
 interface VisitedCharacterItem {
   id: string;
   chat_id: string;
@@ -311,7 +311,7 @@ export default function HomeDashboard() {
         </section>
       )}
 
-      {/* Lanjutkan Menulis Cerita / Novel (hanya tampil jika pengguna sudah memiliki cerita) */}
+      {/* Bagian Lanjutkan Menulis Cerita */}
       {recentStories.length > 0 && (
         <section className="space-y-2.5">
           <div className="flex items-center justify-between gap-3">
@@ -354,7 +354,7 @@ export default function HomeDashboard() {
                     Bab {st.latest_chapter_number}: {st.latest_chapter_title || 'Lanjutkan'}
                   </p>
                   <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
-                    {st.genre} &bull; {st.chapter_count} bab &bull; {st.total_words.toLocaleString('id-ID')} kata
+                    {st.genre} | {st.chapter_count} bab | {st.total_words.toLocaleString('id-ID')} kata
                   </p>
                 </div>
               </Link>
@@ -363,8 +363,7 @@ export default function HomeDashboard() {
         </section>
       )}
 
-      {/* Karakter Milik Pengguna Lain yang Pernah Diajak Chat.
-          Disembunyikan seluruhnya bila belum ada riwayatnya. */}
+      {/* Karakter orang lain yang pernah diajak chat */}
       {visitedChars.length > 0 && (
         <section className="space-y-2.5">
           <div className="flex items-center justify-between gap-3">
@@ -513,7 +512,7 @@ export default function HomeDashboard() {
               <Plus className="w-4 h-4" />
               <span>Buat Karakter Baru</span>
             </Link>
-            {/* Jalan masuk kedua: pengguna yang belum mau membuat karakter bisa mulai dari karakter publik */}
+            {/* Ajak pengguna baru mulai dari katalog karakter publik */}
             <Link
               href="/jelajah"
               className="h-9 px-4 rounded-lg border border-slate-300 hover:border-slate-900 text-slate-800 text-sm font-medium inline-flex items-center gap-1.5 transition-colors"

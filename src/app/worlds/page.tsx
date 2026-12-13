@@ -249,7 +249,7 @@ export default function WorldsPage() {
                       {w.description || 'Tanpa deskripsi'}
                     </p>
                     <div className={`mt-2 text-[10px] font-medium ${active ? 'text-indigo-100' : 'text-slate-400'}`}>
-                      {w.lore_entries?.length || 0} Entri Lore · {w.characters?.length || 0} Karakter
+                      {w.lore_entries?.length || 0} Entri Lore | {w.characters?.length || 0} Karakter
                     </div>
                   </button>
                 );

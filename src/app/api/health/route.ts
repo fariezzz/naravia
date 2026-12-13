@@ -4,7 +4,7 @@ import { queryOne } from '@/lib/db';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-// Dipakai healthcheck Docker; tidak membutuhkan login dan tidak mengembalikan data apa pun
+// Endpoint healthcheck Docker (publik, tanpa data sensitif)
 export async function GET() {
   try {
     await queryOne('SELECT 1');

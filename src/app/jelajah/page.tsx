@@ -60,14 +60,12 @@ function JelajahPageContent() {
     searchParams.get('tab') === 'stories' ? 'stories' : 'characters'
   );
 
-  // State Karakter Publik
   const [items, setItems] = useState<PublicCharacter[]>([]);
   const [availableTags, setAvailableTags] = useState<string[]>([]);
   const [total, setTotal] = useState(0);
   const [hasMore, setHasMore] = useState(false);
   const [page, setPage] = useState(1);
 
-  // State Cerita Publik
   const [stories, setStories] = useState<PublicStory[]>([]);
   const [storyTags, setStoryTags] = useState<string[]>([]);
   const [storyGenres, setStoryGenres] = useState<string[]>([]);
@@ -76,7 +74,6 @@ function JelajahPageContent() {
   const [storyPage, setStoryPage] = useState(1);
   const [selectedGenre, setSelectedGenre] = useState('');
 
-  // Shared filter state
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [searchInput, setSearchInput] = useState('');
@@ -618,7 +615,7 @@ function JelajahPageContent() {
                     </span>
                     <div className="flex items-center gap-2.5 shrink-0">
                       <span>{st.chapter_count} bab</span>
-                      <span>&bull;</span>
+                      <span className="text-slate-300 dark:text-slate-700">|</span>
                       <span>{st.total_words.toLocaleString('id-ID')} kata</span>
                     </div>
                   </div>

@@ -23,7 +23,7 @@ export type LLMOutputMode = 'character' | 'story' | 'raw';
 export type LLMProtocol = 'openai_compatible' | 'google' | 'ollama_native';
 
 export interface LLMCallOptions {
-  // Pemilik permintaan: menentukan setelan pribadi, kuota harian, dan pencatatan pemakaian token
+  // Pemilik permintaan untuk setelan, kuota, dan catatan token
   userId: string;
   temperature?: number;
   maxTokens?: number;

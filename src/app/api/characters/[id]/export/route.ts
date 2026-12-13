@@ -26,11 +26,7 @@ function safeSlug(name: string): string {
   );
 }
 
-/**
- * Mengekspor karakter dalam format kartu SillyTavern V2 (`json` atau `png`).
- * Pemilik karakter selalu boleh mengekspor; karakter publik milik orang lain
- * hanya boleh diekspor bila pembuat mengaktifkan `allow_remix`.
- */
+// Ekspor kartu SillyTavern V2 (pemilik atau karakter publik dengan allow_remix)
 export async function GET(req: NextRequest, context: Ctx) {
   try {
     const user = await requireUser(req);
@@ -69,7 +65,7 @@ export async function GET(req: NextRequest, context: Ctx) {
       });
     }
 
-    // PNG: pakai avatar lokal bila file PNG, atau kanvas PNG cadangan bila format lain (webp/svg/kosong)
+    // Pakai avatar PNG lokal atau kanvas PNG cadangan
     let basePng: Buffer | null = null;
     const filename = uploadFilenameFromUrl(character.avatar);
     if (filename) {

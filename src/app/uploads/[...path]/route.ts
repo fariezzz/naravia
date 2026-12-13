@@ -16,11 +16,7 @@ const MIME_MAP: Record<string, string> = {
   '.gif': 'image/gif',
 };
 
-/**
- * Menentukan apakah sebuah file unggahan boleh dilihat pemanggil.
- * Otorisasi dilakukan di sini (bukan di middleware) karena avatar karakter publik
- * harus bisa dimuat tamu, sementara avatar karakter dan persona pribadi tidak boleh.
- */
+// Otorisasi akses unggahan (avatar publik untuk tamu, sisanya privat)
 async function resolveAccess(filename: string, userId: string | null): Promise<'publik' | 'pribadi' | null> {
   const url = `/uploads/${filename}`;
 
@@ -36,8 +32,7 @@ async function resolveAccess(filename: string, userId: string | null): Promise<'
 
   if (!userId) return null;
 
-  // Selain itu, hanya pemilik file, pemilik entitas yang memakainya,
-  // atau pemilik percakapan/cerita yang menyimpan snapshot dengan field avatar tersebut
+  // Privat: hanya pemilik file, entitas terkait, atau snapshot chat/cerita
   const avatarFieldNeedle = `"avatar":${JSON.stringify(url)}`;
   const milik = await queryOne<{ cnt: number }>(
     `SELECT (
@@ -74,7 +69,7 @@ export async function GET(req: NextRequest, context: { params: Promise<{ path?: 
 
     const user = await getSessionUser(req).catch(() => null);
     const access = await resolveAccess(filename, user?.id || null);
-    // File milik orang lain diperlakukan sebagai tidak ada, agar keberadaannya tidak terbocorkan
+    // Kembalikan 404 untuk file orang lain agar tidak bocor keberadaannya
     if (!access) {
       return NextResponse.json({ error: 'File tidak ditemukan.' }, { status: 404 });
     }

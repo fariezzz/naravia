@@ -13,9 +13,7 @@ export interface ImportedCharacterCard {
   research_notes: string;
 }
 
-/**
- * Mengurai blok contoh dialog format SillyTavern (<START>\n{{user}}: ...\n{{char}}: ...)
- */
+// Urai blok contoh dialog format SillyTavern (<START>)
 export function parseSillyTavernMesExample(
   mesExample: string,
   charName: string,
@@ -85,9 +83,7 @@ export function replacePlaceholdersRaw(text: string, charName: string, userName:
     .replace(/<USER>/gi, userName);
 }
 
-/**
- * Memetakan objek JSON kartu SillyTavern (V1 / V2 chara_card_v2) atau JSON Naravia ke struktur Naravia
- */
+// Petakan kartu SillyTavern (V1/V2) atau JSON Naravia ke format internal
 export function mapCardJsonToNaravia(rawJson: Record<string, any>, userName = 'Kamu'): ImportedCharacterCard {
   const data = rawJson?.data && typeof rawJson.data === 'object' ? rawJson.data : rawJson;
   const charName = String(data.name || rawJson.name || 'Karakter Impor').trim();
@@ -165,9 +161,7 @@ export function mapCardJsonToNaravia(rawJson: Record<string, any>, userName = 'K
 const MAX_PNG_METADATA_CHUNK_BYTES = 1 * 1024 * 1024; // 1 MB chunk terkompresi/mentah
 const MAX_PNG_INFLATED_BYTES = 2 * 1024 * 1024; // 2 MB hasil dekompresi (mencegah zlib bomb)
 
-/**
- * Mengekstrak metadata JSON karakter dari chunk tEXt / iTXt / zTXt pada file PNG SillyTavern
- */
+// Ekstrak JSON karakter dari chunk tEXt/iTXt/zTXt PNG SillyTavern
 export function extractCharacterJsonFromPng(buffer: Buffer): Record<string, any> {
   const PNG_SIGNATURE = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
   if (buffer.length < 8 || !buffer.subarray(0, 8).equals(PNG_SIGNATURE)) {
@@ -241,8 +235,6 @@ export function extractCharacterJsonFromPng(buffer: Buffer): Record<string, any>
 
   throw new Error('Gambar PNG ini tidak mengandung metadata kartu karakter SillyTavern (chunk "chara" tidak ditemukan).');
 }
-
-// ===================== Ekspor Kartu SillyTavern V2 =====================
 
 export interface ExportableCharacter {
   name: string;
@@ -336,10 +328,7 @@ function makePngChunk(type: string, data: Buffer): Buffer {
   return Buffer.concat([lenBuf, typeBuf, data, crcBuf]);
 }
 
-/**
- * Menghasilkan gambar PNG polos 128x128 bernuansa indigo sebagai kanvas cadangan
- * bila avatar karakter belum berformat PNG.
- */
+// Buat kanvas PNG indigo 128x128 cadangan bila avatar bukan PNG
 export function createFallbackCardPng(): Buffer {
   const width = 128;
   const height = 128;
@@ -348,8 +337,8 @@ export function createFallbackCardPng(): Buffer {
   const ihdr = Buffer.alloc(13);
   ihdr.writeUInt32BE(width, 0);
   ihdr.writeUInt32BE(height, 4);
-  ihdr[8] = 8; // bit depth
-  ihdr[9] = 2; // RGB
+  ihdr[8] = 8;
+  ihdr[9] = 2;
   ihdr[10] = 0;
   ihdr[11] = 0;
   ihdr[12] = 0;
@@ -357,13 +346,13 @@ export function createFallbackCardPng(): Buffer {
   const rawRows = Buffer.alloc((width * 3 + 1) * height);
   for (let y = 0; y < height; y++) {
     const rowStart = y * (width * 3 + 1);
-    rawRows[rowStart] = 0; // filter None
+    rawRows[rowStart] = 0;
     for (let x = 0; x < width; x++) {
       const px = rowStart + 1 + x * 3;
       const t = (x + y) / (width + height);
-      rawRows[px] = Math.round(49 + t * 50); // R
-      rawRows[px + 1] = Math.round(46 + t * 56); // G
-      rawRows[px + 2] = Math.round(129 + t * 90); // B
+      rawRows[px] = Math.round(49 + t * 50);
+      rawRows[px + 1] = Math.round(46 + t * 56);
+      rawRows[px + 2] = Math.round(129 + t * 90);
     }
   }
 
@@ -371,9 +360,7 @@ export function createFallbackCardPng(): Buffer {
   return Buffer.concat([sig, makePngChunk('IHDR', ihdr), makePngChunk('IDAT', idat), makePngChunk('IEND', Buffer.alloc(0))]);
 }
 
-/**
- * Menyematkan payload JSON SillyTavern V2 (base64) ke dalam chunk tEXt `chara` file PNG.
- */
+// Sematkan payload base64 SillyTavern V2 ke chunk tEXt `chara` PNG
 export function embedCharacterJsonInPng(pngBuffer: Buffer, cardJson: Record<string, any>): Buffer {
   const PNG_SIGNATURE = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
   if (pngBuffer.length < 8 || !pngBuffer.subarray(0, 8).equals(PNG_SIGNATURE)) {

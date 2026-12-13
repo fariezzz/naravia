@@ -10,13 +10,7 @@ interface Props {
   tone?: 'indigo' | 'slate';
 }
 
-/**
- * Daftar sumber riset yang ringkas dan terlipat.
- *
- * Satu baris per sumber berisi nama situs dan judul halaman. Tautan mentah tidak
- * ditampilkan, tetapi barisnya bisa diklik untuk membuka sumbernya.
- * Dipakai di semua tempat peninjauan supaya perilakunya konsisten.
- */
+// Daftar sumber riset terlipat (klik baris untuk membuka tautan)
 export default function ResearchSourceList({ sources, tone = 'indigo' }: Props) {
   const [terbuka, setTerbuka] = useState(false);
   const daftar = bacaDaftarSumber(sources);

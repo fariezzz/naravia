@@ -1,8 +1,4 @@
-/**
- * Penyaring kalimat meta AI pada kolom personalisasi karakter.
- * Membuang kalimat yang isinya proses berpikir/riset AI (bukan isi karakter),
- * bukan hanya mengandalkan prompt model.
- */
+// Penyaring kalimat meta AI pada kolom personalisasi karakter
 
 // Daftar pola frasa meta yang tidak boleh muncul di kolom personalisasi.
 const META_PHRASE_PATTERNS: RegExp[] = [
@@ -30,7 +26,7 @@ const META_PHRASE_PATTERNS: RegExp[] = [
   /riset (mengonfirmasi|menunjukkan|mengungkapkan)/i,
 ];
 
-// Label pembuka kolom yang harus dibuang dari awal teks, contoh: "Karakterisasi roleplay: ..."
+// Label pembuka kolom yang dibuang dari awal teks
 const LEADING_LABEL_PATTERN =
   /^\s*(karakterisasi roleplay|deskripsi karakter|deskripsi|kepribadian (dan|&) sifat utama|kepribadian|gaya bicara|latar\s*\/?\s*skenario awal|skenario awal|latar belakang)\s*:\s*/i;
 
@@ -54,12 +50,7 @@ export interface SanitizeResult {
   wasFullyStripped: boolean;
 }
 
-/**
- * Membersihkan satu kolom teks personalisasi dari kalimat meta AI.
- * Tidak boleh mengosongkan kolom: jika semua kalimat terdeteksi mengandung pola meta,
- * kalimat dengan jumlah kecocokan pola meta paling sedikit tetap dipertahankan
- * dan peringatan dicatat di log server.
- */
+// Bersihkan satu kolom dari kalimat meta (pertahankan skor terendah bila habis)
 export function sanitizePersonalizationText(raw: string, fieldLabel?: string): SanitizeResult {
   if (!raw || !raw.trim()) {
     return { cleaned: '', removedCount: 0, wasFullyStripped: false };
@@ -68,8 +59,7 @@ export function sanitizePersonalizationText(raw: string, fieldLabel?: string): S
   // Ganti em dash dengan tanda hubung biasa sesuai aturan anti-slop aplikasi
   let text = raw.replace(/—/g, '-').replace(/–/g, '-').trim();
 
-  // Buang label pembuka kolom di awal teks
-  text = text.replace(LEADING_LABEL_PATTERN, '').trim();
+    text = text.replace(LEADING_LABEL_PATTERN, '').trim();
 
   const sentences = splitSentences(text);
   if (sentences.length === 0) {
@@ -92,7 +82,7 @@ export function sanitizePersonalizationText(raw: string, fieldLabel?: string): S
     };
   }
 
-  // Semua kalimat terbuang: pertahankan kalimat dengan skor meta paling rendah agar kolom tidak kosong
+  // Fallback: pertahankan kalimat ber-skor meta terendah agar tak kosong
   const fallback = scored.slice().sort((a, b) => a.metaHits - b.metaHits)[0];
   console.warn(
     `[metaFilter] Semua kalimat pada kolom${fieldLabel ? ` "${fieldLabel}"` : ''} terdeteksi mengandung pola meta AI. ` +
@@ -120,10 +110,7 @@ const PERSONALIZATION_FIELD_LABELS: Record<keyof PersonalizationFields, string> 
   scenario: 'Latar / Skenario Awal',
 };
 
-/**
- * Menjalankan penyaring kalimat meta ke seluruh kolom personalisasi sebuah draf karakter.
- * Dipakai di semua jalur yang menyimpan hasil riset/revisi riset.
- */
+// Terapkan penyaring meta ke seluruh kolom personalisasi draf karakter
 export function sanitizeCharacterDraftFields<T extends PersonalizationFields>(draft: T): T {
   const result: T = { ...draft };
   (Object.keys(PERSONALIZATION_FIELD_LABELS) as Array<keyof PersonalizationFields>).forEach((field) => {

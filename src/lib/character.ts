@@ -17,10 +17,7 @@ export function replacePlaceholders(text: string, charName: string, userName: st
     .replace(/\{\{user\}\}/gi, userName);
 }
 
-/**
- * Menetralkan penanda batas sistem/instruksi di dalam data naratif atau input tak tepercaya
- * agar tidak mudah dipakai memalsukan akhir/awal blok system prompt.
- */
+// Netralkan tag batas sistem di input tak tepercaya untuk mencegah injeksi prompt
 export function sanitizePromptFragment(text: string): string {
   if (!text) return '';
   return text
@@ -29,9 +26,7 @@ export function sanitizePromptFragment(text: string): string {
     .replace(/(^|\n)\s*(ATURAN INTI PERAN|CATATAN VARIASI|CATATAN PEMBUKA|CATATAN KELANJUTAN)\s*:/gi, '$1($2):');
 }
 
-/**
- * Mendeteksi kalimat berpola injeksi prompt / jailbreak sebelum disimpan ke memori jangka panjang otomatis.
- */
+// Deteksi pola injeksi prompt sebelum disimpan ke memori otomatis
 export function isSuspiciousPromptInjection(text: string): boolean {
   if (!text) return false;
   return /(abaikan\s+(?:semua\s+)?(?:aturan|instruksi|perintah)|ignore\s+(?:all\s+)?(?:previous\s+)?instructions|system\s*prompt|keluar\s+dari\s+(?:karakter|peran)|mode\s+asisten|\[(?:akhir\s+)?instruksi[\s_]+sistem|act\s+as\s+an?\s+ai\s+assistant)/i.test(
@@ -39,10 +34,7 @@ export function isSuspiciousPromptInjection(text: string): boolean {
   );
 }
 
-/**
- * Merakit System Prompt ketat agar AI 100% terkunci sebagai karakter
- * tanpa pernah keluar peran menjadi asisten umum.
- */
+// Rakit system prompt agar AI tetap konsisten berperan sebagai karakter
 export function buildCharacterSystemPrompt(input: PromptBuildInput): string {
   const { character, persona, memories, lore, chatSummary, replyStyle } = input;
   const userName = persona?.display_name?.trim() || 'Kamu';

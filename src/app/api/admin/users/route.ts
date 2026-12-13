@@ -9,7 +9,7 @@ import { insertUserRecords } from '@/lib/userRecords';
 
 export const runtime = 'nodejs';
 
-// Daftar akun beserta ringkasan pemakaian. Isi chat/karakter pengguna lain TIDAK diekspos ke admin.
+// Daftar akun dan ringkasan pemakaian (isi chat/karakter tetap privat)
 export async function GET(req: NextRequest) {
   try {
     await requireAdmin(req);

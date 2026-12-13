@@ -5,7 +5,7 @@ interface LandingHeroProps {
   registrationOpen: boolean;
 }
 
-// Contoh percakapan singkat untuk menggambarkan bentuk produk, bukan data pengguna sungguhan
+// Contoh percakapan ilustrasi (bukan data pengguna nyata)
 const SAMPLE_TURNS = [
   { who: 'char' as const, name: 'Kirana', text: 'Kedainya sudah mau tutup. Kamu masih mau pesan satu lagi, atau kita jalan dulu?' },
   { who: 'user' as const, name: 'Kamu', text: 'Satu lagi. Aku belum siap pulang.' },

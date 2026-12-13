@@ -4,10 +4,10 @@ import { MIGRATIONS_SQL, SCHEMA_SQL } from './schema.mjs';
 import { SECRET_SETTING_KEYS, systemDefaultsFromEnv } from './settingsKeys';
 import { insertUserRecords } from './userRecords';
 
-// Kembalikan TIMESTAMPTZ sebagai string ISO (frontend mengandalkan string, bukan objek Date)
+// Kembalikan TIMESTAMPTZ sebagai string ISO agar sesuai kontrak frontend
 types.setTypeParser(1184, (v: string) => new Date(v).toISOString());
 types.setTypeParser(1114, (v: string) => new Date(`${v}Z`).toISOString());
-// COUNT/SUM (bigint/numeric) dikembalikan sebagai number agar konsisten dengan perilaku lama
+// Konversi bigint/numeric (COUNT/SUM) ke number
 types.setTypeParser(20, (v: string) => parseInt(v, 10));
 types.setTypeParser(1700, (v: string) => parseFloat(v));
 
@@ -299,8 +299,7 @@ async function initializeDatabase(): Promise<void> {
     const defaults = systemDefaultsFromEnv();
     const encryptionEnabled = isSettingsEncryptionEnabled();
     for (const [k, v] of Object.entries(defaults)) {
-      // Jangan menyalin kunci API dari .env ke DB dalam plaintext jika SETTINGS_ENCRYPTION_KEY belum diatur;
-      // runtime LLM & search tetap membaca fallback dari process.env di memori.
+      // Jangan simpan API key .env plaintext ke DB tanpa SETTINGS_ENCRYPTION_KEY
       if (SECRET_SETTING_KEYS.has(k) && v && !encryptionEnabled) {
         continue;
       }
@@ -318,7 +317,7 @@ async function initializeDatabase(): Promise<void> {
   }
 }
 
-// Membuat (atau mempromosikan) akun admin dari ADMIN_EMAIL + ADMIN_PASSWORD bila diisi
+// Buat/promosikan admin dari env ADMIN_EMAIL & ADMIN_PASSWORD bila diisi
 async function bootstrapAdminFromEnv(client: PoolClient): Promise<void> {
   const email = (process.env.ADMIN_EMAIL || '').trim().toLowerCase();
   const password = process.env.ADMIN_PASSWORD || '';

@@ -18,11 +18,7 @@ export function isEncryptedValue(value: string): boolean {
   return typeof value === 'string' && value.startsWith(PREFIX);
 }
 
-/**
- * Mengenkripsi nilai rahasia (seperti API Key) menggunakan AES-256-GCM bila
- * SETTINGS_ENCRYPTION_KEY diatur. Bila tidak diatur, nilai dikembalikan apa adanya
- * agar deployment lokal tetap berjalan tanpa konfigurasi tambahan.
- */
+// Enkripsi rahasia dengan AES-256-GCM jika SETTINGS_ENCRYPTION_KEY diatur
 export function encryptSecret(plaintext: string, secretOverride?: string): string {
   if (!plaintext) return '';
   if (isEncryptedValue(plaintext)) return plaintext;
@@ -37,10 +33,7 @@ export function encryptSecret(plaintext: string, secretOverride?: string): strin
   return `${PREFIX}${iv.toString('base64')}:${tag.toString('base64')}:${encrypted.toString('base64')}`;
 }
 
-/**
- * Mendekripsi nilai terenkripsi `enc:v1:...`. Nilai plaintext lama (sebelum enkripsi
- * diaktifkan) dikembalikan apa adanya untuk kompatibilitas mundur.
- */
+// Dekripsi format enc:v1:... (plaintext lama dilewatkan apa adanya)
 export function decryptSecret(stored: string, secretOverride?: string): string {
   if (!stored) return '';
   if (!isEncryptedValue(stored)) return stored;

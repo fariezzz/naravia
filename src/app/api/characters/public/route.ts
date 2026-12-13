@@ -9,10 +9,7 @@ export const dynamic = 'force-dynamic';
 
 const PAGE_SIZE = 24;
 
-/**
- * Katalog karakter publik. Terbuka untuk tamu tanpa akun.
- * Mendukung pencarian, filter multi-tag, filter bookmark, filter remixable, dan pengurutan.
- */
+// Katalog karakter publik (terbuka untuk tamu)
 export async function GET(req: NextRequest) {
   try {
     const user = await getSessionUser(req).catch(() => null);

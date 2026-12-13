@@ -1,26 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
 
-/**
- * Middleware berjalan di Edge runtime (tanpa akses database), jadi hanya memeriksa
- * keberadaan cookie sesi untuk mengalihkan halaman. Validasi sesi yang sesungguhnya
- * (token, masa berlaku, status akun, peran admin) dilakukan di setiap API route.
- */
+// Edge middleware cek keberadaan cookie sesi; validasi penuh dilakukan di API
 const SESSION_COOKIE = 'naravia_session';
-// Beranda terbuka untuk tamu (halaman perkenalan); kontennya berganti menjadi dashboard setelah masuk
+// Beranda publik untuk tamu; berubah ke dashboard setelah masuk
 const PUBLIC_PAGES = ['/', '/login', '/register'];
-// Aset statis halaman perkenalan dan autentikasi; wajib bisa diakses tamu.
-//
-// /uploads/ ikut diloloskan karena avatar karakter publik harus bisa dimuat tamu.
-// Otorisasi per file TIDAK dilepas, hanya dipindah ke src/app/uploads/[...path]/route.ts
-// yang memeriksa visibilitas karakter dan kepemilikan file (middleware tidak punya akses database).
+// Aset publik & /uploads/ (otorisasi per file ditangani route /uploads)
 const PUBLIC_ASSET_PREFIXES = ['/landing/', '/uploads/'];
 
-/**
- * Halaman dan endpoint karakter/cerita publik boleh dibuka tamu. Middleware tidak bisa
- * membedakan metode HTTP secara andal untuk otorisasi, jadi setiap handler yang
- * mengubah data (POST/PUT/DELETE) tetap memanggil requireUser sendiri.
- * Yang diloloskan di sini hanya pembacaan satu karakter/cerita publik dan katalog publik.
- */
+// Rute baca publik (mutasi POST/PUT/DELETE tetap divalidasi requireUser di handler)
 function isPublicBrowsePath(pathname: string): boolean {
   if (pathname === '/jelajah') return true;
   if (pathname === '/api/characters/public') return true;
@@ -31,7 +18,7 @@ function isPublicBrowsePath(pathname: string): boolean {
   const charDetail = pathname.match(/^(?:\/api)?\/characters\/([^/]+)$/);
   if (charDetail && !CHAR_NON_ID.includes(charDetail[1])) return true;
 
-  // /stories/<id>, /api/stories/<id>, dan /api/stories/<id>/export (handler mengecek visibility='public')
+  // Detail & ekspor cerita (handler memvalidasi visibility=public)
   const STORY_NON_ID = ['new', 'public', 'brainstorm'];
   const storyDetail = pathname.match(/^(?:\/api)?\/stories\/([^/]+)(?:\/export)?$/);
   if (storyDetail && !STORY_NON_ID.includes(storyDetail[1])) return true;
@@ -75,7 +62,7 @@ function isSameOriginMutation(req: NextRequest, hasSession: boolean): boolean {
     }
   }
 
-  // Permintaan mutasi ber-cookie dari browser seharusnya selalu menyertakan Origin/Referer
+  // Mutasi ber-cookie dari browser wajib menyertakan Origin/Referer same-origin
   if (hasSession && secFetchSite !== 'same-origin') {
     return false;
   }
@@ -92,8 +79,7 @@ export function middleware(req: NextRequest) {
       return NextResponse.json({ error: 'Permintaan lintas-origin ditolak demi keamanan (CSRF).' }, { status: 403 });
     }
     if (PUBLIC_API.includes(pathname)) return NextResponse.next();
-    // Pembacaan karakter/cerita publik diizinkan tanpa sesi; handler-nya tetap
-    // memanggil requireUser untuk PUT/DELETE/POST dan menolak item privat
+    // Izinkan baca rute publik tanpa sesi (mutasi & privat dicek di handler)
     if (isPublicBrowsePath(pathname)) return NextResponse.next();
     if (!hasSession) {
       return NextResponse.json({ error: 'Silakan masuk terlebih dahulu.' }, { status: 401 });
@@ -101,8 +87,7 @@ export function middleware(req: NextRequest) {
     return NextResponse.next();
   }
 
-  // Aset statis publik diloloskan lebih dulu; tanpa ini gambar halaman perkenalan
-  // ikut dialihkan ke /login sehingga gagal dimuat oleh tamu
+  // Loloskan aset statis publik agar tidak dialihkan ke /login
   if (PUBLIC_ASSET_PREFIXES.some((prefix) => pathname.startsWith(prefix))) {
     return NextResponse.next();
   }

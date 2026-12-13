@@ -168,7 +168,7 @@ export default function ChatSettingsDrawer({
                       ~{contextInfo.estimatedTotalInputTokens.toLocaleString('id-ID')} tok
                     </div>
                     <div className="text-[10px] text-slate-400 mt-0.5">
-                      Sys {contextInfo.systemTokens} · Hist {contextInfo.historyTokens}
+                      Sys {contextInfo.systemTokens} | Hist {contextInfo.historyTokens}
                     </div>
                   </div>
                   <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900/70 border border-slate-200/80 dark:border-slate-800">

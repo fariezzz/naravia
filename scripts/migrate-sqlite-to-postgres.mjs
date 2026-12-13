@@ -1,12 +1,5 @@
 #!/usr/bin/env node
-// Migrasi data Naravia lama (SQLite single-user) ke PostgreSQL multi-user.
-// Seluruh data lama dimasukkan sebagai milik satu akun tujuan (biasanya akun admin).
-//
-// Pemakaian:
-//   node --env-file=.env.local scripts/migrate-sqlite-to-postgres.mjs --email admin@contoh.com [--sqlite data/naravia.db] [--dry-run]
-//
-// Akun tujuan harus sudah ada (daftar lewat web atau buat dengan scripts/create-admin.mjs).
-// Aman dijalankan ulang: baris dengan ID yang sudah ada dilewati (ON CONFLICT DO NOTHING).
+// Migrasi idempoten SQLite lama ke PostgreSQL multi-user untuk satu akun tujuan
 import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -97,8 +90,7 @@ async function main() {
 
     await client.query('BEGIN');
 
-    // 1. Dunia & lore
-    const worlds = rowsOf(sqlite, 'SELECT * FROM worlds').map((w) => ({
+        const worlds = rowsOf(sqlite, 'SELECT * FROM worlds').map((w) => ({
       ...w, user_id: userId, created_at: ts(w.created_at), updated_at: ts(w.updated_at),
     }));
     await insertRows(client, 'worlds',
@@ -109,8 +101,7 @@ async function main() {
     await insertRows(client, 'lore_entries',
       ['id', 'world_id', 'title', 'keywords', 'content', 'enabled', 'created_at'], lore, stats);
 
-    // 2. Karakter
-    const characters = rowsOf(sqlite, 'SELECT * FROM characters').map((c) => ({
+        const characters = rowsOf(sqlite, 'SELECT * FROM characters').map((c) => ({
       ...c, user_id: userId, created_at: ts(c.created_at), updated_at: ts(c.updated_at),
     }));
     await insertRows(client, 'characters',
@@ -133,8 +124,7 @@ async function main() {
       ['id', 'user_id', 'display_name', 'avatar', 'description', 'likes', 'dislikes', 'is_default', 'created_at', 'updated_at'],
       personas, stats);
 
-    // 4. Percakapan & pesan
-    const chats = rowsOf(sqlite, 'SELECT * FROM chats').map((c) => ({
+        const chats = rowsOf(sqlite, 'SELECT * FROM chats').map((c) => ({
       ...c, user_id: userId, created_at: ts(c.created_at), updated_at: ts(c.updated_at),
     }));
     await insertRows(client, 'chats',
@@ -147,16 +137,14 @@ async function main() {
       ['id', 'chat_id', 'role', 'content', 'alternatives', 'active_alt_index', 'is_pinned_memory', 'created_at'],
       messages, stats);
 
-    // 5. Memori
-    const memories = rowsOf(sqlite, 'SELECT * FROM memories').map((m) => ({
+        const memories = rowsOf(sqlite, 'SELECT * FROM memories').map((m) => ({
       ...m, user_id: userId, created_at: ts(m.created_at),
     }));
     await insertRows(client, 'memories',
       ['id', 'user_id', 'character_id', 'type', 'content', 'source_chat_id', 'source_message_id', 'is_auto', 'created_at'],
       memories, stats);
 
-    // 6. Grup chat
-    const groups = rowsOf(sqlite, 'SELECT * FROM group_chats').map((g) => ({
+        const groups = rowsOf(sqlite, 'SELECT * FROM group_chats').map((g) => ({
       ...g, user_id: userId, created_at: ts(g.created_at), updated_at: ts(g.updated_at),
     }));
     await insertRows(client, 'group_chats',
@@ -169,14 +157,13 @@ async function main() {
     await insertRows(client, 'group_messages',
       ['id', 'group_chat_id', 'role', 'character_id', 'content', 'created_at'], groupMessages, stats);
 
-    // 7. Riwayat pemakaian token
-    const tokens = rowsOf(sqlite, 'SELECT * FROM token_usage').map((t) => ({
+        const tokens = rowsOf(sqlite, 'SELECT * FROM token_usage').map((t) => ({
       ...t, user_id: userId, created_at: ts(t.created_at),
     }));
     await insertRows(client, 'token_usage',
       ['id', 'user_id', 'character_id', 'chat_id', 'action_type', 'tokens_in', 'tokens_out', 'created_at'], tokens, stats);
 
-    // 8. Setelan: provider AI menjadi setelan sistem, parameter percakapan menjadi setelan pribadi
+    // Setelan: provider AI ke sistem, parameter chat ke pribadi
     let systemCount = 0;
     let userCount = 0;
     for (const { key, value } of rowsOf(sqlite, 'SELECT key, value FROM settings')) {

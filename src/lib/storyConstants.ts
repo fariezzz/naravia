@@ -111,3 +111,23 @@ export function getStoryMaxTokens(preset?: string | null): number {
   const found = STORY_LENGTH_PRESETS.find((p) => p.value === preset);
   return found?.maxTokens ?? 2400;
 }
+
+// Cek apakah judul bab masih placeholder bawaan agar aman dinamai otomatis
+export function isDefaultChapterTitle(title: string | null | undefined): boolean {
+  const clean = (title || '').trim();
+  if (!clean) return true;
+  const lower = clean.toLowerCase();
+  if (
+    lower === 'tanpa judul' ||
+    lower === 'untitled' ||
+    lower === 'bab pembuka' ||
+    lower === 'bab baru' ||
+    lower === 'chapter baru' ||
+    lower === 'judul bab'
+  ) {
+    return true;
+  }
+  return /^(?:bab|chapter|bagian|judul\s+bab)\s*\d+(?:\s*[:\-–—.]\s*(?:tanpa\s+judul|untitled|bab\s+baru|baru|draft)?)?$/i.test(
+    clean
+  );
+}

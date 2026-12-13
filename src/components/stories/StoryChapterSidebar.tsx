@@ -49,7 +49,7 @@ export default function StoryChapterSidebar({
             {story.title}
           </p>
           <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 truncate">
-            {story.genre} &bull; {chapters.length} bab
+            {story.genre} | {chapters.length} bab
           </p>
         </div>
         <button

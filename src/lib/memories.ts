@@ -58,12 +58,7 @@ export function lexicalRelevanceScore(queryTokens: Set<string>, memoryContent: s
   return Math.min(1, overlap / Math.sqrt(memTokens.size * Math.min(queryTokens.size, 24)));
 }
 
-/**
- * Mengurutkan memori menggunakan kombinasi:
- * 1. Kemiripan semantik (cosine similarity) bila embedding tersedia
- * 2. Relevansi leksikal terhadap teks percakapan terakhir
- * 3. Recency decay + prioritas memori yang disematkan manual oleh pengguna
- */
+// Urutkan memori dengan skor hibrida: semantik, leksikal, recency, dan pin
 export function rankMemories(
   candidates: MemoryRow[],
   queryText: string,
@@ -108,9 +103,7 @@ export function rankMemories(
   };
 }
 
-/**
- * Menghitung dan menyimpan embedding untuk satu memori secara non-blocking.
- */
+// Hitung dan simpan embedding satu memori secara non-blocking
 export async function saveMemoryEmbedding(
   memoryId: string,
   content: string,
@@ -125,9 +118,7 @@ export async function saveMemoryEmbedding(
   }
 }
 
-/**
- * Mengambil memori paling relevan untuk giliran percakapan saat ini (hibrida semantik + leksikal + recency).
- */
+// Ambil memori paling relevan (hibrida semantik + leksikal + recency)
 export async function getRelevantMemories(params: {
   userId: string;
   characterId: string | null;
@@ -150,7 +141,7 @@ export async function getRelevantMemories(params: {
     ? await generateEmbedding(trimmedQuery, { userId: params.userId }).catch(() => null)
     : null;
 
-  // Jika model embedding aktif, lengkapi secara bertahap memori lama yang belum punya vektor di latar belakang
+  // Backfill embedding memori lama secara bertahap di latar belakang
   if (queryEmbedding) {
     const missing = candidates.filter((m) => !m.embedding).slice(0, 4);
     if (missing.length > 0) {

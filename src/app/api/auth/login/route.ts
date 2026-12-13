@@ -8,7 +8,7 @@ import { logAudit } from '@/lib/store';
 
 export const runtime = 'nodejs';
 
-// Hash tiruan agar waktu respons sama saat email tidak terdaftar (mencegah enumerasi akun)
+// Hash tiruan agar waktu respons seragam (cegah enumerasi akun)
 const DUMMY_HASH = 'scrypt$16384$AAAAAAAAAAAAAAAAAAAAAA==$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=';
 
 export async function POST(req: NextRequest) {
@@ -22,8 +22,7 @@ export async function POST(req: NextRequest) {
       return jsonError('Email dan kata sandi wajib diisi dengan benar.', 400);
     }
 
-    // Batasi percobaan per IP, pasangan (IP+email), dan ambang global email yang lebih longgar
-    // agar satu IP jahat tidak mudah mengunci (lockout DoS) pemilik akun sah.
+    // Batasi per IP, (IP+email), dan ambang global email (cegah lockout DoS)
     const ipLimit = checkRateLimit(`login-ip:${ip}`, 20, 15 * 60_000);
     const pairLimit = checkRateLimit(`login-pair:${ip}:${email}`, 8, 15 * 60_000);
     const globalEmailLimit = checkRateLimit(`login-email-global:${email}`, 40, 15 * 60_000);

@@ -64,14 +64,7 @@ function renderInline(text: string, isUser: boolean, keyPrefix: string): React.R
   });
 }
 
-/**
- * Merender teks percakapan roleplay secara aman (tanpa raw HTML):
- * - *tindakan / narasi* -> italic dengan kontras terjaga di mode terang & gelap
- * - **tebal** & ***tebal miring***
- * - `kode / pesan HUD / teks layar` -> inline monospace
- * - > kutipan -> blockquote
- * - --- atau *** pada baris terpisah -> garis pemisah adegan
- */
+// Render markdown ringan roleplay secara aman tanpa raw HTML
 export default function FormattedMessage({ content, isUser = false }: FormattedMessageProps) {
   if (!content) return null;
 
@@ -82,7 +75,6 @@ export default function FormattedMessage({ content, isUser = false }: FormattedM
     const line = lines[i];
     const trimmed = line.trim();
 
-    // Garis pemisah adegan (--- atau ***)
     if (/^(-{3,}|\*{3,})$/.test(trimmed)) {
       nodes.push(
         <hr
@@ -95,7 +87,6 @@ export default function FormattedMessage({ content, isUser = false }: FormattedM
       continue;
     }
 
-    // Blockquote (> ...)
     if (trimmed.startsWith('> ')) {
       const quoteLines: string[] = [trimmed.slice(2)];
       while (i + 1 < lines.length && lines[i + 1].trim().startsWith('> ')) {

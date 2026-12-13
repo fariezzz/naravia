@@ -1,7 +1,6 @@
 import { HttpError } from './http';
 
-// Pembatas laju berbasis memori (cukup untuk satu instance server).
-// Untuk banyak instance, ganti penyimpanan ini dengan Redis.
+// Rate limiter in-memory untuk single-instance (ganti Redis untuk multi-node)
 interface Bucket {
   count: number;
   resetAt: number;
@@ -24,7 +23,7 @@ function sweep(buckets: Map<string, Bucket>, now: number) {
   for (const [k, b] of buckets) {
     if (b.resetAt <= now) buckets.delete(k);
   }
-  // Cegah pertumbuhan heap tak terbatas bila banyak kunci baru masuk dalam satu jendela TTL
+  // Batasi ukuran map agar heap tidak tumbuh tak terbatas
   if (buckets.size >= MAX_BUCKETS) {
     const toEvict = buckets.size - Math.floor(MAX_BUCKETS * 0.8);
     let evicted = 0;

@@ -298,7 +298,7 @@ export default function AccountPanel() {
                         )}
                       </div>
                       <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                        IP: {s.ip || '-'} · Aktif terakhir {formatDate(s.last_seen_at)}
+                        IP: {s.ip || '-'} | Aktif terakhir {formatDate(s.last_seen_at)}
                       </p>
                     </div>
                   </div>

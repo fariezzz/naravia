@@ -6,7 +6,7 @@ import { getRelevantLore } from './lore';
 import { getRelevantMemories, saveMemoryEmbedding } from './memories';
 import { clampMaxTokens, clampTemperature, getUserSettings, resolveChatPersona } from './store';
 
-// Menyusun system prompt + riwayat pesan untuk satu giliran karakter (dipakai jalur stream dan non-stream)
+// Susun system prompt dan riwayat untuk satu giliran karakter
 export async function buildTurnContext(params: {
   userId: string;
   chat: ChatRow;
@@ -73,8 +73,7 @@ export async function buildTurnContext(params: {
     });
   }
 
-  // Tanpa satu pun pesan pengguna, banyak model mengisi kekosongan dengan
-  // mengarang transkrip percakapan lengkap. Pemicu eksplisit mencegahnya.
+  // Pemicu user eksplisit mencegah model mengarang transkrip chat sendiri
   if (llmMessages.length === 1) {
     llmMessages.push({
       role: 'user',

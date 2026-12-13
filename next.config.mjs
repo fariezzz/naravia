@@ -32,9 +32,7 @@ const nextConfig = {
     unoptimized: true,
   },
   allowedDevOrigins: ['naravia.kiraya.my.id', '*.kiraya.my.id', 'localhost:3002'],
-  // Matikan kompresi gzip bawaan Next.js server karena ia mem-buffer seluruh
-  // response sebelum dikirim, sehingga merusak streaming SSE (Server-Sent Events)
-  // pada endpoint /api/messages/stream. Chunk baru akan muncul setelah stream selesai.
+  // Matikan gzip Next.js agar tidak mem-buffer chunk streaming SSE
   compress: false,
   async headers() {
     return [{ source: '/:path*', headers: securityHeaders }];

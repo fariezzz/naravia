@@ -1,12 +1,17 @@
 import { describe, expect, it } from 'vitest';
+import { joinBaseAndProse } from '../../components/stories/types';
 import type { StoryCastRow, StoryRow } from '../db';
 import {
   buildChapterFallbackRecap,
   buildStoryBrainstormMessages,
+  buildStoryChapterTitleMessages,
   buildStoryContinueMessages,
   buildStoryMarkdown,
   buildStoryPrintableHtml,
+  buildStoryReviseBlockMessages,
   buildStorySystemPrompt,
+  cleanGeneratedChapterTitle,
+  isDefaultChapterTitle,
   sanitizeCharacterBioForStory,
   sliceRecentManuscript,
 } from '../storyPrompt';
@@ -134,6 +139,57 @@ describe('Storytelling prompt engine & exporters', () => {
     expect(built.estimatedPromptTokens).toBeGreaterThan(20);
   });
 
+  it('builds user-guided block revision messages with previous block, instruction, and transition tail', () => {
+    const withBase = buildStoryReviseBlockMessages({
+      story: MOCK_STORY,
+      cast: MOCK_CAST,
+      lore: { world: null, matchedEntries: [] },
+      previousChapters: [],
+      currentChapter: {
+        chapter_number: 1,
+        title: 'Awal',
+        outline_notes: '',
+        content: 'Hujan membasahi kaca peron Stasiun Utara.',
+      },
+      previousBlock: 'Elara diam saja menatap pintu kereta yang tertutup rapat.',
+      revisionInstruction: 'Buat Elara langsung menyambar tuas pintu dan berteriak memanggil masinis.',
+    });
+    expect(withBase.messages).toHaveLength(2);
+    expect(withBase.messages[0].content).toContain('Surat dari Stasiun Utara');
+    expect(withBase.messages[1].content).toContain('NASKAH SEBELUM BLOK YANG DIREVISI');
+    expect(withBase.messages[1].content).toContain('Hujan membasahi kaca peron Stasiun Utara.');
+    expect(withBase.messages[1].content).toContain('BLOK PROSA AI TERAKHIR YANG PERLU DIREVISI');
+    expect(withBase.messages[1].content).toContain('Elara diam saja menatap pintu kereta yang tertutup rapat.');
+    expect(withBase.messages[1].content).toContain('INSTRUKSI REVISI DARI PENULIS');
+    expect(withBase.messages[1].content).toContain('menyambar tuas pintu');
+
+    const openingBlock = buildStoryReviseBlockMessages({
+      story: MOCK_STORY,
+      cast: MOCK_CAST,
+      lore: { world: null, matchedEntries: [] },
+      previousChapters: [
+        {
+          chapter_number: 1,
+          title: 'Bab Pertama',
+          summary: 'Elara tiba di gerbang tua.',
+          content: 'Paragraf penutup bab 1 yang menegangkan di gerbang besi.',
+        },
+      ],
+      currentChapter: {
+        chapter_number: 2,
+        title: 'Bab Kedua',
+        outline_notes: '',
+        content: '',
+      },
+      previousBlock: 'Suasana hening menyelimuti koridor gelap.',
+      revisionInstruction: 'Awali langsung dengan suara langkah sepatu yang menggema.',
+    });
+    expect(openingBlock.includesPreviousEndingTail).toBe(true);
+    expect(openingBlock.messages[1].content).toContain('AKHIR BAB SEBELUMNYA');
+    expect(openingBlock.messages[1].content).toContain('gerbang besi');
+    expect(openingBlock.messages[1].content).toContain('BLOK PEMBUKA');
+  });
+
   it('injects protagonist Persona rule into brainstorm messages when enabled', () => {
     const msgs = buildStoryBrainstormMessages({
       premise: 'Petualangan mencari kota hilang di balik kabut.',
@@ -189,5 +245,48 @@ describe('Storytelling prompt engine & exporters', () => {
     expect(html).not.toContain('<script>alert(1)</script>');
     expect(html).toContain('&lt;script&gt;alert(1)&lt;/script&gt;');
     expect(html).toContain('&lt;b&gt;aman&lt;/b&gt;');
+  });
+
+  it('joins base manuscript and streamed prose consistently for in-place streaming', () => {
+    expect(joinBaseAndProse('', '  Paragraf pembuka baru.')).toBe('Paragraf pembuka baru.');
+    expect(joinBaseAndProse('Paragraf pertama.\n\n', '')).toBe('Paragraf pertama.');
+    expect(joinBaseAndProse('Paragraf pertama.\n  ', '\n\nParagraf kedua.')).toBe(
+      'Paragraf pertama.\n\nParagraf kedua.'
+    );
+    expect(joinBaseAndProse('', '')).toBe('');
+  });
+
+  it('detects default chapter titles and cleans AI-generated chapter titles', () => {
+    expect(isDefaultChapterTitle('')).toBe(true);
+    expect(isDefaultChapterTitle('Tanpa Judul')).toBe(true);
+    expect(isDefaultChapterTitle('Bab Pembuka')).toBe(true);
+    expect(isDefaultChapterTitle('Bab 3')).toBe(true);
+    expect(isDefaultChapterTitle('Chapter 2: Untitled')).toBe(true);
+    expect(isDefaultChapterTitle('Payung Penyok di Gerbang')).toBe(false);
+    expect(isDefaultChapterTitle('Babak Terakhir di Utara')).toBe(false);
+
+    expect(cleanGeneratedChapterTitle('<think>memilih judul</think>\n**"Bab 2: Payung Penyok di Gerbang."**')).toBe(
+      'Payung Penyok di Gerbang'
+    );
+    expect(cleanGeneratedChapterTitle('Judul Bab: Nyala yang Menolak Padam')).toBe('Nyala yang Menolak Padam');
+    expect(cleanGeneratedChapterTitle('Bab 4')).toBe('');
+    expect(cleanGeneratedChapterTitle('Tanpa Judul')).toBe('');
+
+    const msgs = buildStoryChapterTitleMessages({
+      story: MOCK_STORY,
+      chapter: {
+        chapter_number: 2,
+        title: 'Loker Nomor Empat Belas',
+        outline_notes: 'Pertemuan rahasia di peron 3.',
+        content: 'Hujan membasahi peron saat sosok berjas hujan mendekat.',
+      },
+      existingTitles: ['Bab 1', 'Amplop Berlilin Biru'],
+      avoidCurrentTitle: true,
+    });
+    expect(msgs).toHaveLength(2);
+    expect(msgs[0].content).toContain('SATU judul bab');
+    expect(msgs[1].content).toContain('Amplop Berlilin Biru');
+    expect(msgs[1].content).not.toContain('Bab 1');
+    expect(msgs[1].content).toContain('Loker Nomor Empat Belas');
   });
 });

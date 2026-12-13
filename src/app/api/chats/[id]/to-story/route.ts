@@ -3,10 +3,10 @@ import { requireUser } from '@/lib/auth';
 import { MessageRow, query, queryOne, withTransaction } from '@/lib/db';
 import { handleApiError, jsonError } from '@/lib/http';
 import { newId } from '@/lib/ids';
-import { countWords, generateLLMResponse } from '@/lib/llm';
+import { cleanStoryOutput, countWords, generateLLMResponse } from '@/lib/llm';
 import { enforceLlmRateLimit, enforceRateLimit } from '@/lib/rateLimit';
 import { extractJsonObject, sanitizeGenre } from '@/lib/storyHelpers';
-import { buildCharacterCastBio, buildChatToStoryMessages } from '@/lib/storyPrompt';
+import { buildCharacterCastBio, buildChatToStoryMessages, cleanGeneratedChapterTitle } from '@/lib/storyPrompt';
 import { requireOwnedChat, resolveChatCharacter, resolveChatPersona } from '@/lib/store';
 
 export const runtime = 'nodejs';
@@ -70,8 +70,10 @@ export async function POST(req: NextRequest, context: { params: Promise<{ id: st
     const storyTitle = String(parsed?.title || chat.title || `Kisah ${charName}`).trim().slice(0, 140);
     const synopsis = String(parsed?.synopsis || chat.summary || '').trim().slice(0, 2500);
     const genre = sanitizeGenre(parsed?.genre || 'Drama');
-    const chapterTitle = String(parsed?.chapter_title || 'Bab 1: Awal Pertemuan').trim().slice(0, 140);
-    const chapterContent = String(parsed?.chapter_content || '').trim();
+    const chapterTitle =
+      cleanGeneratedChapterTitle(String(parsed?.chapter_title || '')) ||
+      String(parsed?.chapter_title || 'Awal Pertemuan').trim().slice(0, 140);
+    const chapterContent = cleanStoryOutput(String(parsed?.chapter_content || ''));
 
     if (!chapterContent) {
       return jsonError('AI belum berhasil mengadaptasi transkrip menjadi prosa novel. Silakan coba lagi.', 422);

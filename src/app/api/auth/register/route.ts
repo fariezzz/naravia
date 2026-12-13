@@ -30,14 +30,14 @@ export async function POST(req: NextRequest) {
     const passwordIssue = validatePasswordStrength(password);
     if (passwordIssue) return jsonError(passwordIssue, 400);
 
-    // Kunci transaksi advisory mencegah race condition promosi admin ganda saat instalasi baru
+    // Advisory lock cegah race condition promosi admin awal
     const { userId, role, isFirstUser } = await withTransaction(async (client) => {
       await client.query('SELECT pg_advisory_xact_lock(7240312)');
 
       const userCount = await queryOne<{ cnt: number }>('SELECT COUNT(*) AS cnt FROM users', [], client);
       const firstUser = Number(userCount?.cnt || 0) === 0;
 
-      // Pendaftaran pertama selalu dibuka agar admin awal bisa dibuat tanpa akses server
+      // Pendaftaran pertama selalu dibuka untuk membuat admin awal
       if (!firstUser && system.registration_mode === 'closed') {
         throw new HttpError(403, 'Pendaftaran akun baru sedang ditutup oleh admin.');
       }

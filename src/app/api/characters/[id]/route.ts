@@ -27,7 +27,6 @@ export async function GET(req: NextRequest, context: Ctx) {
 
     const character = await requireVisibleCharacter(user?.id || null, id);
 
-    // Jumlah percakapan milik pemanggil + statistik bookmark karakter
     const [stats, bookmarkStats] = await Promise.all([
       user
         ? queryOne<{ chat_count: number; last_chat_at: string | null }>(
@@ -94,7 +93,6 @@ export async function PUT(req: NextRequest, context: Ctx) {
     const body = await readJson(req);
     const existing = await requireOwnedCharacter(user.id, id);
 
-    // Duplikat karakter milik sendiri
     if (body.action === 'duplicate') {
       const duplicated = await queryOne<CharacterRow>(
         `INSERT INTO characters (
@@ -133,7 +131,7 @@ export async function PUT(req: NextRequest, context: Ctx) {
 
     const oldAvatar = existing.avatar;
     const rawAvatarCandidate = body.avatar !== undefined ? body.avatar : existing.avatar;
-    // Karakter publik hanya boleh memakai avatar unggahan lokal agar tidak membocorkan IP pengunjung
+    // Karakter publik wajib avatar lokal (cegah kebocoran IP pengunjung)
     const newAvatar = await assertAvatarOwnership(rawAvatarCandidate, user.id, {
       allowExternal: visibility !== 'public',
     });
@@ -178,8 +176,7 @@ export async function PUT(req: NextRequest, context: Ctx) {
       ]
     );
 
-    // Hapus file avatar lama jika pengguna mengganti foto profil karakter
-    // deleteUploadAsset tetap menolak menghapus file yang masih dirujuk entitas lain
+    // Hapus avatar lama jika tidak lagi dirujuk entitas lain
     if (oldAvatar && oldAvatar !== newAvatar) {
       await deleteUploadAsset(oldAvatar, user.id);
     }

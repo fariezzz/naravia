@@ -15,7 +15,7 @@ import { registerUpload } from '@/lib/store';
 
 export const runtime = 'nodejs';
 
-// Validasi tipe gambar dari isi file (magic bytes), bukan dari nama file kiriman klien
+// Validasi tipe gambar lewat magic bytes, bukan ekstensi file
 function detectImageExt(buf: Buffer): string | null {
   if (buf.length >= 8 && buf.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) {
     return '.png';
@@ -37,7 +37,7 @@ export async function POST(req: NextRequest) {
     enforceRateLimit(`avatar:${user.id}`, 60, 60 * 60_000);
     const contentType = req.headers.get('content-type') || '';
 
-    // 1. Unggah gambar dari perangkat (WEBP/PNG/JPG; SVG unggahan ditolak karena bisa memuat skrip)
+    // Unggah gambar perangkat (WEBP/PNG/JPG; tolak SVG unggahan)
     if (contentType.includes('multipart/form-data')) {
       const formData = await req.formData();
       const file = formData.get('file');
@@ -60,7 +60,7 @@ export async function POST(req: NextRequest) {
       fs.writeFileSync(path.join(ensureUploadsDir(), filename), buffer);
       await registerUpload(filename, user.id, buffer.length);
 
-      // Avatar sementara yang tergantikan sebelum disimpan dibersihkan (hanya milik pengguna sendiri)
+      // Bersihkan avatar sementara milik sendiri yang tergantikan
       const previousAvatarUrl = formData.get('previousAvatarUrl');
       if (typeof previousAvatarUrl === 'string' && previousAvatarUrl) {
         await deleteUploadAsset(previousAvatarUrl, user.id);
@@ -70,7 +70,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ avatarUrl: publicUrl, url: publicUrl });
     }
 
-    // 2. Generator avatar ilustrasi SVG dari inisial nama (dibuat server, isi aman)
+    // Generator avatar SVG inisial dari server
     const body = await readJson(req);
     const name = String(body.name || 'Karakter').trim().slice(0, 120);
     const paletteIndex = Math.abs(Math.floor(Number(body.paletteIndex ?? Math.random() * 6))) || 0;

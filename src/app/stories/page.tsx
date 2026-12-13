@@ -277,9 +277,9 @@ export default function StoriesLibraryPage() {
                   <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
                     <div className="flex items-center gap-2">
                       <span>
-                        {story.chapter_count} bab &bull; {story.total_words.toLocaleString('id-ID')} kata
+                        {story.chapter_count} bab | {story.total_words.toLocaleString('id-ID')} kata
                       </span>
-                      <span className="hidden sm:inline text-slate-300 dark:text-slate-700">&middot;</span>
+                      <span className="hidden sm:inline text-slate-300 dark:text-slate-700">|</span>
                       <span className="hidden sm:inline">~{readMinutes} mnt</span>
                     </div>
                     <span className="inline-flex items-center gap-1 text-[10px] shrink-0">

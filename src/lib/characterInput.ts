@@ -23,8 +23,7 @@ export function normalizeResearchNotes(raw: unknown): string {
   return String(raw || '');
 }
 
-// Hanya dua nilai yang diizinkan; input lain dianggap privat agar tidak ada
-// karakter yang tidak sengaja terbuka ke publik
+// Hanya public/private; nilai lain jatuh ke private demi keamanan
 export function normalizeVisibility(raw: unknown): 'private' | 'public' {
   return String(raw || '').trim().toLowerCase() === 'public' ? 'public' : 'private';
 }

@@ -17,7 +17,7 @@ export async function POST(req: NextRequest) {
     const user = await requireUser(req);
     const body = await readJson(req);
 
-    // Mode sanitize: bersihkan kalimat meta AI dari kolom personalisasi (tanpa LLM, tanpa menyimpan)
+    // Mode sanitize: bersihkan kalimat meta AI tanpa memanggil LLM
     if (body.mode === 'sanitize') {
       const fields = body.fields || {};
       const sanitized = sanitizeCharacterDraftFields({
@@ -31,7 +31,7 @@ export async function POST(req: NextRequest) {
 
     enforceLlmRateLimit(user.id);
 
-    // Mode preview: obrolan singkat dengan draf karakter sebelum disimpan
+    // Mode preview: uji singkat draf karakter sebelum disimpan
     if (body.mode === 'preview') {
       const draft = body.character || {};
       const messages = Array.isArray(body.messages) ? body.messages.slice(-20) : [];
@@ -88,10 +88,10 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ reply: cleanCharacterOutput(reply.text, tempCharRow.name) });
     }
 
-    // Riset memakan banyak token: batas tambahan per jam
+    // Rate limit tambahan per jam khusus riset
     enforceRateLimit(`research:${user.id}`, 20, 60 * 60_000);
 
-    // Mode revise: revisi riset dengan verifikasi fakta lebih dulu
+    // Mode revise: verifikasi fakta lalu revisi draf
     if (body.mode === 'revise') {
       const currentDraft = body.currentDraft;
       const revisionRequest = String(body.revisionRequest || '').trim().slice(0, 2000);
@@ -117,7 +117,6 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ draft: revisedDraft, verification });
     }
 
-    // Mode bawaan: buat karakter otomatis dari ide singkat
     const draft = await generateCharacterFromIdea({
       userId: user.id,
       idea: String(body.idea || '').slice(0, 2000),

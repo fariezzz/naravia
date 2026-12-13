@@ -44,7 +44,7 @@ export async function GET(req: NextRequest, context: { params: Promise<{ id: str
         : Promise.resolve(null),
     ]);
 
-    // Muat revisi terbaru per bab hanya untuk pemilik cerita (untuk fitur Undo / Coba Versi Lain)
+    // Muat revisi terbaru per bab khusus pemilik cerita
     const revisionsByChapter: Record<string, ReturnType<typeof formatStoryRevision>> = {};
     if (story.is_owner && chapterRows.length > 0) {
       const revRows = await query<StoryRevisionRow>(

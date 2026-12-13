@@ -16,8 +16,7 @@ import {
 
 export const runtime = 'nodejs';
 
-// LEFT JOIN karena karakter bisa sudah dihapus pemiliknya; identitas karakter
-// lalu diambil dari snapshot agar riwayat percakapan tetap bisa dibuka.
+// LEFT JOIN agar chat tetap terbaca lewat snapshot bila karakter dihapus
 const CHAT_LIST_SQL = `
   SELECT
     ch.*,
@@ -53,7 +52,7 @@ export async function POST(req: NextRequest) {
     const characterId = String(body.characterId || '').trim();
     if (!characterId) return jsonError('ID karakter wajib diisi.', 400);
 
-    // Karakter publik milik orang lain boleh dipakai; karakter privat orang lain tetap 404
+    // Izinkan karakter publik orang lain; privat tetap 404
     const character = await requireVisibleCharacter(user.id, characterId);
     const persona = body.personaId
       ? await getPersonaById(user.id, String(body.personaId))
@@ -88,9 +87,7 @@ export async function POST(req: NextRequest) {
     const chatId = newId('chat');
     const activeAltIndex = Math.max(0, formattedAlternates.indexOf(chosenGreeting));
 
-    // Definisi karakter dibekukan di sini. Suntingan pemilik setelah ini hanya
-    // berlaku untuk percakapan baru, dan percakapan ini tetap utuh walau
-    // karakter aslinya kemudian diubah atau dihapus.
+    // Bekukan snapshot karakter agar chat tetap utuh bila karakter diubah/dihapus
     const { creator_name: _nama, is_owner: _pemilik, ...snapshotFields } = character;
     const characterSnapshot = JSON.stringify(stripOwner(snapshotFields));
 

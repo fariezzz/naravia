@@ -2,12 +2,22 @@ import { NextRequest } from 'next/server';
 import { requireUser } from '@/lib/auth';
 import { StoryRevisionRow, queryOne, withTransaction } from '@/lib/db';
 import { parseJsonSafe } from '@/lib/format';
-import { handleApiError, readJson, redactInternalDetails } from '@/lib/http';
+import { handleApiError, jsonError, readJson, redactInternalDetails } from '@/lib/http';
 import { newId } from '@/lib/ids';
-import { cleanStoryOutput, countWords, streamLLMResponse } from '@/lib/llm';
+import { cleanStoryOutput, countWords, createStoryStreamFilter, streamLLMResponse } from '@/lib/llm';
 import { enforceLlmRateLimit, enforceRateLimit } from '@/lib/rateLimit';
-import { formatStoryRevision, loadStoryGenerationBundle, triggerBackgroundChapterSummaries } from '@/lib/storyHelpers';
-import { buildStoryContinueMessages, getStoryMaxTokens } from '@/lib/storyPrompt';
+import {
+  formatStoryRevision,
+  loadStoryGenerationBundle,
+  maybeAutoNameChapter,
+  triggerBackgroundChapterSummaries,
+} from '@/lib/storyHelpers';
+import {
+  buildStoryContinueMessages,
+  buildStoryReviseBlockMessages,
+  getStoryMaxTokens,
+  isDefaultChapterTitle,
+} from '@/lib/storyPrompt';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -32,12 +42,23 @@ export async function POST(
     const { id: storyId, chapterId } = await context.params;
     const body = await readJson(req);
     const beat = String(body.beat || '').trim().slice(0, 1200);
-    const mode = body.mode === 'retry' ? 'retry' : 'continue';
-    // Terima naskah terbaru dari editor bila pengguna baru saja mengetik sebelum klik Lanjutkan
+    const mode: 'continue' | 'retry' | 'revise' =
+      body.mode === 'revise' ? 'revise' : body.mode === 'retry' ? 'retry' : 'continue';
+    const revisionInstruction = String(body.revisionInstruction || '').trim().slice(0, 1200);
+    if (mode === 'revise' && !revisionInstruction) {
+      return jsonError('Tuliskan instruksi revisi terlebih dahulu.', 400);
+    }
+    // Pakai draf editor terbaru bila pengguna belum selesai auto-save
     const draftContentOverride = body.content !== undefined ? String(body.content) : null;
+    const draftTitleOverride = body.title !== undefined ? String(body.title).trim().slice(0, 140) : null;
 
-    const bundle = await loadStoryGenerationBundle({ userId: user.id, storyId, chapterId, beat });
-    // Ringkas otomatis bab-bab sebelumnya di latar belakang bila belum punya ringkasan (tanpa menunda streaming)
+    const bundle = await loadStoryGenerationBundle({
+      userId: user.id,
+      storyId,
+      chapterId,
+      beat: mode === 'revise' ? revisionInstruction : beat,
+    });
+    // Auto-ringkas bab sebelumnya di latar belakang tanpa menunda streaming
     if (bundle.previousChapters.length > 0) {
       triggerBackgroundChapterSummaries(user.id, bundle.story.id, bundle.previousChapters);
     }
@@ -46,11 +67,34 @@ export async function POST(
       [chapterId]
     );
 
-    // Tentukan naskah dasar sebelum blok baru ditambahkan
     let baseContent = draftContentOverride !== null ? draftContentOverride : bundle.currentChapter.content || '';
     let reuseRevision: StoryRevisionRow | null = null;
+    let previousBlock = '';
 
-    if (mode === 'retry' && latestRevision && latestRevision.kind === 'append_variants') {
+    if (mode === 'revise') {
+      if (latestRevision?.kind !== 'append_variants') {
+        return jsonError('Tidak ada blok AI terakhir yang dapat direvisi.', 400);
+      }
+      const prevVariants = parseJsonSafe<string[]>(latestRevision.variants, []);
+      const safeActiveIdx = Math.max(0, Math.min(prevVariants.length - 1, Number(latestRevision.active_index || 0)));
+      baseContent = latestRevision.base_content || '';
+      reuseRevision = latestRevision;
+      previousBlock = (prevVariants[safeActiveIdx] || '').trim();
+
+      if (draftContentOverride !== null) {
+        const trimmedBase = baseContent.trimEnd();
+        if (!trimmedBase) {
+          if (draftContentOverride.trim()) previousBlock = draftContentOverride.trim();
+        } else if (draftContentOverride.startsWith(trimmedBase)) {
+          const editedTail = draftContentOverride.slice(trimmedBase.length).trim();
+          if (editedTail) previousBlock = editedTail;
+        }
+      }
+
+      if (!previousBlock) {
+        return jsonError('Blok AI terakhir kosong dan tidak dapat direvisi.', 400);
+      }
+    } else if (mode === 'retry' && latestRevision && latestRevision.kind === 'append_variants') {
       baseContent = latestRevision.base_content || '';
       reuseRevision = latestRevision;
     }
@@ -60,19 +104,36 @@ export async function POST(
       content: baseContent,
     };
 
-    const built = buildStoryContinueMessages({
-      story: bundle.story,
-      cast: bundle.cast,
-      lore: bundle.lore,
-      previousChapters: bundle.previousChapters,
-      currentChapter: effectiveChapter,
-      beat,
-      isRetry: mode === 'retry',
-    });
+    const built =
+      mode === 'revise'
+        ? buildStoryReviseBlockMessages({
+            story: bundle.story,
+            cast: bundle.cast,
+            lore: bundle.lore,
+            previousChapters: bundle.previousChapters,
+            currentChapter: effectiveChapter,
+            previousBlock,
+            revisionInstruction,
+          })
+        : buildStoryContinueMessages({
+            story: bundle.story,
+            cast: bundle.cast,
+            lore: bundle.lore,
+            previousChapters: bundle.previousChapters,
+            currentChapter: effectiveChapter,
+            beat,
+            isRetry: mode === 'retry',
+          });
 
     const baseTemp = Number(bundle.story.temperature) || 0.85;
-    const temperature = mode === 'retry' ? Math.min(1.2, baseTemp + 0.08) : baseTemp;
-    const maxTokens = getStoryMaxTokens(bundle.story.length_preset);
+    const temperature =
+      mode === 'revise'
+        ? Math.max(0.4, Math.min(1.0, baseTemp - 0.05))
+        : mode === 'retry'
+          ? Math.min(1.2, baseTemp + 0.08)
+          : baseTemp;
+    const presetMaxTokens = getStoryMaxTokens(bundle.story.length_preset);
+    const maxTokens = mode === 'revise' ? Math.max(presetMaxTokens, 2400) : presetMaxTokens;
 
     const encoder = new TextEncoder();
     const abortController = new AbortController();
@@ -87,6 +148,7 @@ export async function POST(
         };
 
         let rawAccumulated = '';
+        const streamFilter = createStoryStreamFilter();
         try {
           sendEvent('meta', {
             baseContent,
@@ -99,7 +161,7 @@ export async function POST(
             storyId: bundle.story.id,
             temperature,
             maxTokens,
-            actionType: 'story_write',
+            actionType: mode === 'revise' ? 'story_rewrite' : 'story_write',
             outputMode: 'story',
             signal: abortController.signal,
           });
@@ -109,9 +171,12 @@ export async function POST(
             if (step.done) break;
             if (step.value) {
               rawAccumulated += step.value;
-              sendEvent('chunk', { text: step.value });
+              const safeChunk = streamFilter.push(step.value);
+              if (safeChunk) sendEvent('chunk', { text: safeChunk });
             }
           }
+          const flushed = streamFilter.flush();
+          if (flushed) sendEvent('chunk', { text: flushed });
 
           const cleanedProse = cleanStoryOutput(rawAccumulated);
           if (!cleanedProse) {
@@ -174,11 +239,25 @@ export async function POST(
             await client.query('UPDATE stories SET updated_at = now() WHERE id = $1', [bundle.story.id]);
           });
 
+          const effectiveTitle = draftTitleOverride ?? bundle.currentChapter.title;
+          let autoTitle: string | null = null;
+          if (!abortController.signal.aborted && isDefaultChapterTitle(effectiveTitle)) {
+            autoTitle = await maybeAutoNameChapter({
+              userId: user.id,
+              story: bundle.story,
+              chapter: bundle.currentChapter,
+              content: nextFullContent,
+              currentTitle: effectiveTitle,
+              existingTitles: bundle.chapters.filter((c) => c.id !== chapterId).map((c) => c.title),
+            });
+          }
+
           sendEvent('done', {
             prose: cleanedProse,
             content: nextFullContent,
             word_count: nextWordCount,
             revision: formatStoryRevision(savedRevision),
+            ...(autoTitle ? { title: autoTitle } : {}),
           });
         } catch (err) {
           const isAborted = abortController.signal.aborted || (err instanceof Error && err.name === 'AbortError');

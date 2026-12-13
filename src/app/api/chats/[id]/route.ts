@@ -37,7 +37,7 @@ export async function GET(req: NextRequest, context: Ctx) {
     const countRow = await queryOne<{ cnt: number }>('SELECT COUNT(*) AS cnt FROM messages WHERE chat_id = $1', [id]);
     const totalMessages = Number(countRow?.cnt || 0);
 
-    // Ambil N+1 pesan terbaru (atau sebelum cursor `before`) untuk menentukan apakah masih ada pesan lebih lama
+    // Ambil N+1 pesan untuk mengecek ketersediaan halaman lebih lama
     const fetchedDesc = before
       ? await query<MessageRow>(
           `SELECT * FROM messages WHERE chat_id = $1 AND created_at < $2 ORDER BY created_at DESC LIMIT $3`,
@@ -61,9 +61,7 @@ export async function GET(req: NextRequest, context: Ctx) {
       });
     }
 
-    // Definisi karakter diambil dari snapshot percakapan, bukan dari baris terbaru:
-    // percakapan tetap bisa dibuka walau karakternya publik milik orang lain,
-    // sudah disunting pemiliknya, atau sudah dihapus.
+    // Gunakan snapshot percakapan agar chat tetap utuh walau karakter berubah/dihapus
     let character: CharacterRow & { world_name?: string | null };
     let characterDeleted = false;
     try {
@@ -74,7 +72,7 @@ export async function GET(req: NextRequest, context: Ctx) {
       return jsonError('Karakter untuk percakapan ini tidak ditemukan.', 404);
     }
 
-    // Pastikan status kepemilikan karakter sebelum mengekspos detail prompt ke klien
+    // Cek kepemilikan karakter sebelum mengekspos prompt
     let isCharacterOwner = false;
     if (chat.character_id) {
       const liveChar = await queryOne<{ user_id: string }>('SELECT user_id FROM characters WHERE id = $1', [
@@ -120,7 +118,7 @@ export async function GET(req: NextRequest, context: Ctx) {
     return NextResponse.json({
       chat: resolvedChat,
       character: formatCharacterRow(character, { isOwner: isCharacterOwner }),
-      // Klien memakai ini untuk menonaktifkan kolom pesan pada percakapan yang karakternya sudah dihapus
+      // Penanda klien untuk menonaktifkan input bila karakter sudah dihapus
       characterDeleted,
       messages: pageRows.map(formatMessageRow),
       totalMessages,
@@ -148,7 +146,6 @@ export async function PATCH(req: NextRequest, context: Ctx) {
     const body = await readJson(req);
     const existing = await requireOwnedChat(user.id, id);
 
-    // Ringkasan percakapan manual
     if (body.action === 'summarize') {
       enforceLlmRateLimit(user.id);
       const msgs = await query<MessageRow>('SELECT * FROM messages WHERE chat_id = $1 ORDER BY created_at ASC', [id]);

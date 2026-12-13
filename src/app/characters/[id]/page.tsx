@@ -835,7 +835,7 @@ export default function CharacterProfilePage() {
                         {ch.title}
                       </p>
                       <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                        {ch.message_count || 1} pesan &bull; {new Date(ch.updated_at).toLocaleDateString('id-ID')}
+                        {ch.message_count || 1} pesan | {new Date(ch.updated_at).toLocaleDateString('id-ID')}
                       </p>
                     </Link>
                     <div className="flex items-center gap-1 shrink-0">
